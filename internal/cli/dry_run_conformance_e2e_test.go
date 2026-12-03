@@ -273,6 +273,8 @@ var dryRunExemptions = map[string]string{
 	// --- binds a port / blocks forever ---
 	"serve": "starts an HTTP server and blocks; no store assertion available in a subprocess run",
 
+	"task move": "needs a second registered project database; the plan/no-write behavior is covered in-process by TestTaskMove_DryRunPlan_ListsEdgesWritesNothing",
+
 	// --- reaches an external system ---
 	"sync pull":   "contacts a remote issue tracker; hermetic fixture would need a full fake server",
 	"sync push":   "contacts a remote issue tracker; also shadows kit's global flag with a local --dry-run",

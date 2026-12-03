@@ -482,6 +482,7 @@ func init() {
 	TaskCmd.AddCommand(TaskBlockCmd)
 	TaskCmd.AddCommand(TaskUnblockCmd)
 	TaskCmd.AddCommand(TaskReprioritiseCmd)
+	TaskCmd.AddCommand(TaskMoveCmd)
 
 	TaskCmd.PersistentFlags().BoolVar(&taskNoPrompt, "no-prompt", false, "Skip confirmation prompts")
 
