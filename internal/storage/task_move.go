@@ -98,12 +98,24 @@ func (s *SQLiteStorage) InsertTaskWithLogs(ctx context.Context, task *core.Task,
 	})
 }
 
+// RelocateOpts adjusts the log rows RelocateTask touches in the same
+// transaction.
+type RelocateOpts struct {
+	// AddLog is inserted under the new project.
+	AddLog *core.LogEntry
+	// DropLogNote removes UPDATED log rows carrying exactly this note, so
+	// a reverted move leaves no trace of its own entry.
+	DropLogNote string
+}
+
 // RelocateTask moves the row task.ID from oldProjectID to task.ProjectID
 // inside one database, writing the remaining fields of task (meta, track,
 // ...) and re-homing its log rows. A zero task.Seq allocates the next
 // sequence of the new project; a non-zero one is kept, which is how a
 // failed move is undone.
-func (s *SQLiteStorage) RelocateTask(ctx context.Context, task *core.Task, oldProjectID string) error {
+func (s *SQLiteStorage) RelocateTask(
+	ctx context.Context, task *core.Task, oldProjectID string, opts RelocateOpts,
+) error {
 	ctx = ctxOrBackground(ctx)
 	newProject := encodeTask(task).projectID
 	return s.withWriteTransaction(ctx, func(tx *sql.Tx) error {
@@ -130,13 +142,33 @@ func (s *SQLiteStorage) RelocateTask(ctx context.Context, task *core.Task, oldPr
 		if err := updateTaskInTx(ctx, tx, task); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx,
-			"UPDATE task_logs SET project_id = ? WHERE task_id = ? AND COALESCE(project_id, '') = ?",
-			newProject, task.ID, oldProjectID); err != nil {
-			return fmt.Errorf("failed to relocate task logs: %w", err)
-		}
-		return nil
+		return rehomeLogsInTx(ctx, tx, task.ID, oldProjectID, newProject, opts)
 	})
+}
+
+// rehomeLogsInTx moves a task's log rows to its new project and applies
+// the optional log edits of RelocateOpts.
+func rehomeLogsInTx(
+	ctx context.Context, tx *sql.Tx, taskID, oldProject, newProject string, opts RelocateOpts,
+) error {
+	if _, err := tx.ExecContext(ctx,
+		"UPDATE task_logs SET project_id = ? WHERE task_id = ? AND COALESCE(project_id, '') = ?",
+		newProject, taskID, oldProject); err != nil {
+		return fmt.Errorf("failed to relocate task logs: %w", err)
+	}
+	if opts.DropLogNote != "" {
+		if _, err := tx.ExecContext(ctx,
+			"DELETE FROM task_logs WHERE task_id = ? AND COALESCE(project_id, '') = ? AND action = ? AND note = ?",
+			taskID, newProject, core.ActionUpdated, opts.DropLogNote); err != nil {
+			return fmt.Errorf("failed to drop move log: %w", err)
+		}
+	}
+	if opts.AddLog != nil {
+		if err := insertLogInTx(ctx, tx, newProject, taskID, opts.AddLog); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // DeleteTaskRows removes the task row and all its log rows, scoped to

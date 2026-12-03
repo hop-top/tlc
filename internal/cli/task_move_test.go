@@ -22,11 +22,12 @@ const (
 // moveFixture is a registry (the local DB, holding project a) plus
 // sibling databases for projects b and c.
 type moveFixture struct {
-	ctx   context.Context
-	local *storage.SQLiteStorage
-	b, c  *storage.SQLiteStorage
-	bPath string
-	cPath string
+	ctx        context.Context
+	local      *storage.SQLiteStorage
+	b, c       *storage.SQLiteStorage
+	bPath      string
+	cPath      string
+	journalDir string
 }
 
 func newMoveFixture(t *testing.T) *moveFixture {
@@ -39,7 +40,13 @@ func newMoveFixture(t *testing.T) *moveFixture {
 	}
 	t.Cleanup(func() { _ = local.Close() })
 
-	f := &moveFixture{ctx: ctx, local: local}
+	jd := t.TempDir()
+	prevDir := moveJournalDir
+	moveJournalDir = func() string { return jd }
+	prevHook := moveStepHook
+	t.Cleanup(func() { moveJournalDir = prevDir; moveStepHook = prevHook })
+
+	f := &moveFixture{ctx: ctx, local: local, journalDir: jd}
 	open := func(name string) (*storage.SQLiteStorage, string) {
 		p := filepath.Join(t.TempDir(), name+".sqlite")
 		s, err := storage.NewSQLiteStorage(p)
@@ -184,53 +191,6 @@ func TestTaskMove_UnrewritableEdge_WritesNothing(t *testing.T) {
 		t.Fatal("target row written despite failure")
 	}
 	wantRefs(t, "holder", f.blockedBy(t, f.local, "task_a1"), []string{"task_m"})
-}
-
-// A holder write failing mid-apply must undo the destination row and any
-// holder already rewritten.
-func TestTaskMove_ApplyFailure_RollsBack(t *testing.T) {
-	f := newMoveFixture(t)
-	f.add(t, f.local, moveProjA, "task_m")
-	f.add(t, f.local, moveProjA, "task_a1", "task_m")
-	f.add(t, f.c, moveProjC, "task_c1", moveProjA+"/task_m")
-
-	dst, err := f.local.LookupProject(f.ctx, moveProjB)
-	if err != nil || dst == nil {
-		t.Fatalf("lookup: %v", err)
-	}
-	pool := newDBPool(f.local)
-	defer pool.close()
-	plan, err := planTaskMove(f.ctx, f.local, pool, f.local.Path(), "task_m", dst)
-	if err != nil {
-		t.Fatalf("plan: %v", err)
-	}
-	if len(plan.edits) != 2 {
-		t.Fatalf("edits = %d, want 2", len(plan.edits))
-	}
-	// Break the last holder's database.
-	plan.edits[len(plan.edits)-1].store = mustClosedStore(t)
-
-	if err := plan.apply(f.ctx); err == nil {
-		t.Fatal("apply succeeded with a broken holder store")
-	}
-	if got, _ := f.b.GetTaskByIDAnyProject(f.ctx, "task_m"); got != nil {
-		t.Fatal("target row survived rollback")
-	}
-	if got, _ := f.local.GetTaskByIDAnyProject(f.ctx, "task_m"); got == nil {
-		t.Fatal("source row lost")
-	}
-	wantRefs(t, "source holder", f.blockedBy(t, f.local, "task_a1"), []string{"task_m"})
-	wantRefs(t, "third holder", f.blockedBy(t, f.c, "task_c1"), []string{moveProjA + "/task_m"})
-}
-
-func mustClosedStore(t *testing.T) *storage.SQLiteStorage {
-	t.Helper()
-	s, err := storage.NewSQLiteStorage(filepath.Join(t.TempDir(), "closed.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = s.Close()
-	return s
 }
 
 func TestTaskMove_DryRunPlan_ListsEdgesWritesNothing(t *testing.T) {
