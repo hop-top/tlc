@@ -56,9 +56,9 @@ location. A task is moved only if every such entry can be rewritten;
 otherwise nothing is written. --dry-run lists each rewrite.
 
 The target is a project id or any registry match (label, id prefix).`,
-	Example: `  tlc task move T-0250 --to hop-top/kit
-  tlc task move T-0250 T-0251 --to kit --dry-run
-  tlc task move T-0250 --to kit -f json`,
+	Example: `  tlc task move T-0042 --to hop-top/kit
+  tlc task move T-0042 T-0043 --to kit --dry-run
+  tlc task move T-0042 --to kit -f json`,
 	Annotations: map[string]string{
 		"kit/side-effect": "write-local",
 		"kit/idempotent":  "no",
