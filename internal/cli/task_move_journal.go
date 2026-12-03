@@ -27,7 +27,7 @@ import (
 // intact and a revert loses nothing.
 
 const (
-	journalVersion   = 1
+	journalFormat    = 1
 	journalKeyPrefix = "move-"
 
 	phaseApplying  = "applying"
@@ -67,14 +67,14 @@ type moveStep struct {
 // moveJournal is the persisted plan of one move: where the task goes, the
 // values the steps overwrite, and which steps are done.
 type moveJournal struct {
-	Version int     `json:"version"`
-	ID      string  `json:"id"`
-	Phase   string  `json:"phase"`
-	TaskID  string  `json:"task_id"`
-	OldRef  string  `json:"old_ref"`
-	SameDB  bool    `json:"same_db"`
-	Src     moveLoc `json:"src"`
-	Dst     moveLoc `json:"dst"`
+	Format int     `json:"format"`
+	ID     string  `json:"id"`
+	Phase  string  `json:"phase"`
+	TaskID string  `json:"task_id"`
+	OldRef string  `json:"old_ref"`
+	SameDB bool    `json:"same_db"`
+	Src    moveLoc `json:"src"`
+	Dst    moveLoc `json:"dst"`
 
 	// Prior values of the moved task, for revert.
 	OrigSeq       int64    `json:"orig_seq"`
@@ -127,8 +127,8 @@ func loadJournal(ctx context.Context, st blob.Store, key string) (*moveJournal, 
 	if err := json.Unmarshal(b, &j); err != nil {
 		return nil, fmt.Errorf("parse move journal %s: %w", key, err)
 	}
-	if j.Version != journalVersion {
-		return nil, fmt.Errorf("move journal %s has unsupported version %d", key, j.Version)
+	if j.Format != journalFormat {
+		return nil, fmt.Errorf("move journal %s has unsupported format %d", key, j.Format)
 	}
 	return &j, nil
 }
@@ -137,14 +137,14 @@ func loadJournal(ctx context.Context, st blob.Store, key string) (*moveJournal, 
 func (p *movePlan) newJournal() *moveJournal {
 	same := p.mc.src.DB == p.mc.dst.DB
 	j := &moveJournal{
-		Version: journalVersion,
-		ID:      fmt.Sprintf("%d-%s", time.Now().UnixNano(), p.orig.ID),
-		Phase:   phaseApplying,
-		TaskID:  p.orig.ID,
-		OldRef:  p.record.OldRef,
-		SameDB:  same,
-		Src:     p.mc.src,
-		Dst:     p.mc.dst,
+		Format: journalFormat,
+		ID:     fmt.Sprintf("%d-%s", time.Now().UnixNano(), p.orig.ID),
+		Phase:  phaseApplying,
+		TaskID: p.orig.ID,
+		OldRef: p.record.OldRef,
+		SameDB: same,
+		Src:    p.mc.src,
+		Dst:    p.mc.dst,
 
 		OrigSeq:       p.orig.Seq,
 		OrigTrackID:   p.orig.TrackID,
