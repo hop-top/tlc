@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -101,6 +100,13 @@ func runTaskMove(cmd *cobra.Command, args []string) error {
 	pool := newDBPool(s)
 	defer pool.close()
 	dryRun := dryRunSkipsWrite(cmd)
+	if dryRun {
+		warnPendingMoves(ctx, cmd)
+	} else if err := recoverMoves(ctx, pool, func(m string) {
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), m)
+	}); err != nil {
+		return err
+	}
 
 	records := make([]moveRecord, 0, len(resolved))
 	var failure error
@@ -142,10 +148,13 @@ func moveOne(
 		plan.record.DryRun = true
 		return &plan.record, nil
 	}
-	if err := plan.apply(ctx); err != nil {
+	seq, err := plan.execute(ctx, pool)
+	if err != nil {
 		return nil, err
 	}
-	plan.record.NewRef = moveRef(plan.mc.dst.Project, plan.moved)
+	landed := *plan.moved
+	landed.Seq = seq
+	plan.record.NewRef = moveRef(plan.mc.dst.Project, &landed)
 	return &plan.record, nil
 }
 
@@ -274,70 +283,17 @@ func cloneTaskForMove(t *core.Task) *core.Task {
 	return &c
 }
 
-// apply writes the plan: destination row first, then every holder, then
-// the source row is dropped. A failure at any step undoes the earlier
-// ones. SQLite cannot span database files in one transaction, so the undo
-// is compensating, not atomic; an undo that itself fails is reported.
-func (p *movePlan) apply(ctx context.Context) error {
-	same := p.mc.src.DB == p.mc.dst.DB
-	moveNote := &core.LogEntry{
-		TaskID: p.moved.ID, Timestamp: time.Now().UTC(), By: core.GetCurrentUser(),
-		Action: core.ActionUpdated,
-		Note:   fmt.Sprintf("moved from %s", p.record.OldRef),
+// warnPendingMoves tells a dry run that an interrupted move is waiting to
+// be settled by the next real run.
+func warnPendingMoves(ctx context.Context, cmd *cobra.Command) {
+	st, err := openJournalStore()
+	if err != nil {
+		return
 	}
-
-	var undo []func() error
-	fail := func(err error) error {
-		var errs []error
-		errs = append(errs, err)
-		for i := len(undo) - 1; i >= 0; i-- {
-			if uerr := undo[i](); uerr != nil {
-				errs = append(errs, fmt.Errorf("rollback: %w", uerr))
-			}
-		}
-		return errors.Join(errs...)
+	if objs, err := st.List(ctx, journalKeyPrefix); err == nil && len(objs) > 0 {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
+			"Warning: %d interrupted move(s) pending; the next real run resumes or reverts them\n", len(objs))
 	}
-
-	if same {
-		if err := p.dstStore.RelocateTask(ctx, p.moved, p.mc.src.Project); err != nil {
-			return fmt.Errorf("write destination: %w", err)
-		}
-		origCopy := cloneTaskForMove(p.orig)
-		undo = append(undo, func() error {
-			return p.dstStore.RelocateTask(ctx, origCopy, p.mc.dst.Project)
-		})
-	} else {
-		logs := append(append([]*core.LogEntry{}, p.logs...), moveNote)
-		if err := p.dstStore.InsertTaskWithLogs(ctx, p.moved, logs); err != nil {
-			return fmt.Errorf("write destination: %w", err)
-		}
-		undo = append(undo, func() error {
-			return p.dstStore.DeleteTaskRows(ctx, p.mc.dst.Project, p.moved.ID)
-		})
-	}
-
-	for _, e := range p.edits {
-		e := e
-		e.task.SetBlockedBy(e.newRefs)
-		if err := e.store.UpdateTask(ctx, e.task); err != nil {
-			return fail(fmt.Errorf("rewrite blocked_by of %s: %w", holderLabel(e.task), err))
-		}
-		undo = append(undo, func() error {
-			e.task.SetBlockedBy(e.oldRefs)
-			return e.store.UpdateTask(ctx, e.task)
-		})
-	}
-
-	if same {
-		if err := p.dstStore.AddLog(ctx, moveNote); err != nil {
-			return fail(fmt.Errorf("log move: %w", err))
-		}
-		return nil
-	}
-	if err := p.srcStore.DeleteTaskRows(ctx, p.mc.src.Project, p.orig.ID); err != nil {
-		return fail(fmt.Errorf("remove source task: %w", err))
-	}
-	return nil
 }
 
 func writeMoveRecords(cmd *cobra.Command, recs []moveRecord) error {
