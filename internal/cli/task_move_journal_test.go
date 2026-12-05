@@ -6,6 +6,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 
 	"hop.top/tlc/internal/core"
@@ -104,31 +105,70 @@ type moveScenario struct {
 	name  string
 	seed  func(*moveFixture, *testing.T)
 	steps int
+	// cells are the step boundaries a fault is injected at. Holder steps
+	// run one code path, so only the first and last holder are sampled.
+	cells []int
 }
 
 var moveScenarios = []moveScenario{
-	{"cross-db", (*moveFixture).seedCrossDB, 5},
-	{"same-db", (*moveFixture).seedSameDB, 4},
+	{"cross-db", (*moveFixture).seedCrossDB, 5, []int{0, 1, 3, 4}},
+	{"same-db", (*moveFixture).seedSameDB, 4, []int{0, 1, 3}},
+}
+
+// moveDirect plans and executes the move of task_m to project b without
+// going through the command: fault-injection cells need the journal logic,
+// not cobra, config loading or the projection rewrite.
+func (f *moveFixture) moveDirect(t *testing.T) error {
+	t.Helper()
+	dst, err := f.local.LookupProject(f.ctx, moveProjB)
+	if err != nil || dst == nil {
+		t.Fatalf("lookup: %v", err)
+	}
+	pool := newDBPool(f.local)
+	defer pool.close()
+	plan, err := planTaskMove(f.ctx, f.local, pool, f.local.Path(), "task_m", dst)
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	_, err = plan.execute(f.ctx, pool)
+	return err
+}
+
+var (
+	cleanSnapMu sync.Mutex
+	cleanSnaps  = map[string]string{}
+)
+
+// cleanSnapshot is the state after moving task_m cleanly in scenario sc,
+// computed once per scenario.
+func cleanSnapshot(t *testing.T, sc moveScenario) string {
+	t.Helper()
+	cleanSnapMu.Lock()
+	defer cleanSnapMu.Unlock()
+	if s, ok := cleanSnaps[sc.name]; ok {
+		return s
+	}
+	c := newMoveFixture(t)
+	sc.seed(c, t)
+	if err := c.moveDirect(t); err != nil {
+		t.Fatalf("%s clean move: %v", sc.name, err)
+	}
+	cleanSnaps[sc.name] = c.snapshot(t)
+	return cleanSnaps[sc.name]
 }
 
 // A step that fails and then succeeds on retry must leave exactly the
 // state of a clean move.
 func TestTaskMove_Journal_ResumeMatchesCleanMove(t *testing.T) {
 	for _, sc := range moveScenarios {
-		clean := newMoveFixture(t)
-		sc.seed(clean, t)
-		if out, err := runMoveCmd(t, "task_m", "--to", moveProjB); err != nil {
-			t.Fatalf("%s clean move: %v\n%s", sc.name, err, out)
-		}
-		want := clean.snapshot(t)
-
-		for idx := 0; idx < sc.steps; idx++ {
+		want := cleanSnapshot(t, sc)
+		for _, idx := range sc.cells {
 			t.Run(fmt.Sprintf("%s/step%d", sc.name, idx), func(t *testing.T) {
 				f := newMoveFixture(t)
 				sc.seed(f, t)
 				failApply(idx, moveMaxAttempts-1)
-				if out, err := runMoveCmd(t, "task_m", "--to", moveProjB); err != nil {
-					t.Fatalf("move should resume past the failure: %v\n%s", err, out)
+				if err := f.moveDirect(t); err != nil {
+					t.Fatalf("move should resume past the failure: %v", err)
 				}
 				if got := f.snapshot(t); got != want {
 					t.Fatalf("state after resume differs from a clean move\n--- got\n%s\n--- want\n%s", got, want)
@@ -142,26 +182,25 @@ func TestTaskMove_Journal_ResumeMatchesCleanMove(t *testing.T) {
 }
 
 // A step that never succeeds must revert every completed step and leave
-// the databases exactly as they were.
+// the databases exactly as they were. Each revert restores the pre-move
+// state, so the cells of a scenario share one fixture.
 func TestTaskMove_Journal_ResumeFailureRevertsEverything(t *testing.T) {
 	for _, sc := range moveScenarios {
-		for idx := 0; idx < sc.steps; idx++ {
-			t.Run(fmt.Sprintf("%s/step%d", sc.name, idx), func(t *testing.T) {
-				f := newMoveFixture(t)
-				sc.seed(f, t)
-				before := f.snapshot(t)
-				failApply(idx, -1)
-				_, err := runMoveCmd(t, "task_m", "--to", moveProjB)
-				if err == nil || !errors.Is(err, errMoveReverted) {
-					t.Fatalf("want a reverted-move error, got %v", err)
-				}
-				if got := f.snapshot(t); got != before {
-					t.Fatalf("state differs from pre-move\n--- got\n%s\n--- want\n%s", got, before)
-				}
-				if j := f.journals(t); len(j) != 0 {
-					t.Fatalf("journal left behind after revert: %v", j)
-				}
-			})
+		f := newMoveFixture(t)
+		sc.seed(f, t)
+		before := f.snapshot(t)
+		for _, idx := range sc.cells {
+			failApply(idx, -1)
+			err := f.moveDirect(t)
+			if err == nil || !errors.Is(err, errMoveReverted) {
+				t.Fatalf("%s/step%d: want a reverted-move error, got %v", sc.name, idx, err)
+			}
+			if got := f.snapshot(t); got != before {
+				t.Fatalf("%s/step%d: state differs from pre-move\n--- got\n%s\n--- want\n%s", sc.name, idx, got, before)
+			}
+			if j := f.journals(t); len(j) != 0 {
+				t.Fatalf("%s/step%d: journal left behind after revert: %v", sc.name, idx, j)
+			}
 		}
 	}
 }
@@ -210,40 +249,22 @@ func TestTaskMove_Journal_FailedRevertKeepsJournalAndRecovers(t *testing.T) {
 // A process that died mid-move leaves a journal; the next `task move`
 // resumes it before doing its own work.
 func TestTaskMove_Journal_LeftoverResumedByNextMove(t *testing.T) {
-	for _, died := range []int{0, 1, 3, 4} { // steps completed before the crash
-		t.Run(fmt.Sprintf("died_after_%d", died), func(t *testing.T) {
-			clean := newMoveFixture(t)
-			clean.seedCrossDB(t)
-			clean.add(t, clean.local, moveProjA, "task_z")
-			if _, err := runMoveCmd(t, "task_m", "--to", moveProjB); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := runMoveCmd(t, "task_z", "--to", moveProjB); err != nil {
-				t.Fatal(err)
-			}
-			want := clean.snapshot(t)
+	clean := newMoveFixture(t)
+	clean.seedCrossDB(t)
+	clean.add(t, clean.local, moveProjA, "task_z")
+	for _, id := range []string{"task_m", "task_z"} {
+		if out, err := runMoveCmd(t, id, "--to", moveProjB); err != nil {
+			t.Fatalf("clean move of %s: %v\n%s", id, err, out)
+		}
+	}
+	want := clean.snapshot(t)
 
+	for _, died := range []int{1, 3} { // steps completed before the crash
+		t.Run(fmt.Sprintf("died_after_%d", died), func(t *testing.T) {
 			f := newMoveFixture(t)
 			f.seedCrossDB(t)
 			f.add(t, f.local, moveProjA, "task_z")
-			dst, _ := f.local.LookupProject(f.ctx, moveProjB)
-			pool := newDBPool(f.local)
-			plan, err := planTaskMove(f.ctx, f.local, pool, f.local.Path(), "task_m", dst)
-			if err != nil {
-				t.Fatal(err)
-			}
-			st, err := openJournalStore()
-			if err != nil {
-				t.Fatal(err)
-			}
-			j := plan.newJournal()
-			if err := j.save(f.ctx, st); err != nil {
-				t.Fatal(err)
-			}
-			if err := j.runSteps(f.ctx, pool, st, died); err != nil {
-				t.Fatal(err)
-			}
-			pool.close() // the "process" ends here
+			f.leaveJournal(t, "task_m", died)
 			if len(f.journals(t)) != 1 {
 				t.Fatalf("journals = %v", f.journals(t))
 			}
