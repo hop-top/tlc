@@ -3,8 +3,8 @@
 # Version updates: 14-day cooldown after release, matching the dependency age
 # gate. Security updates arrive immediately (cooldown never applies to them)
 # and need the repo setting "Dependabot security updates".
-# Grouping: one PR per dependency across directories; a separate security
-# group so one advisory is one PR.
+# Grouping: one PR per ecosystem per run, covering every dependency and
+# directory; a separate security group so one advisory is one PR.
 # Plugins with their own go.mod are nested modules and need their own
 # directory entries; plugins without one are covered by "/".
 # Labels follow docs/github-label-convention-0.1.md (type:chore + domain:deps).
@@ -29,7 +29,6 @@ updates:
       go-modules:
         patterns:
           - "*"
-        group-by: dependency-name
       go-security:
         applies-to: security-updates
         patterns:
@@ -52,7 +51,6 @@ updates:
       docker-images:
         patterns:
           - "*"
-        group-by: dependency-name
       docker-security:
         applies-to: security-updates
         patterns:
@@ -75,7 +73,6 @@ updates:
       actions:
         patterns:
           - "*"
-        group-by: dependency-name
       actions-security:
         applies-to: security-updates
         patterns:
