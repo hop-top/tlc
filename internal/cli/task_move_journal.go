@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"hop.top/kit/go/storage/blob"
@@ -176,47 +175,68 @@ func (p *movePlan) execute(ctx context.Context, pool *dbPool) (seq int64, err er
 	if err := j.save(ctx, st); err != nil {
 		return 0, err
 	}
-	if err := j.finish(ctx, pool, st); err != nil {
+	if _, err := j.finish(ctx, pool, st); err != nil {
 		return 0, err
 	}
 	return j.NewSeq, nil
 }
 
+// Outcomes of settling a journal.
+const (
+	outcomeResumed   = "resumed"   // remaining steps ran; the move finished
+	outcomeReverted  = "reverted"  // every step undone; nothing changed
+	outcomeCompleted = "completed" // source already gone: the move had finished
+	outcomeFailed    = "failed"    // could not settle; journal kept
+)
+
 // finish drives a journal to a terminal state: resumed to completion, or
-// reverted. It returns nil only when the move completed. A move that was
-// reverted returns an error saying so; a revert that failed keeps the
-// journal and says where it is.
-func (j *moveJournal) finish(ctx context.Context, pool *dbPool, st blob.Store) error {
+// reverted. The error is nil only when the move completed. A move that was
+// reverted returns an error wrapping errMoveReverted; a revert that failed
+// keeps the journal and says where it is.
+func (j *moveJournal) finish(ctx context.Context, pool *dbPool, st blob.Store) (string, error) {
 	var runErr error
 	if j.Phase == phaseApplying {
-		for attempt := 1; attempt <= moveMaxAttempts; attempt++ {
-			if runErr = j.runSteps(ctx, pool, st, -1); runErr == nil {
-				break
+		if runErr = j.resume(ctx, pool, st); runErr == nil {
+			if err := j.remove(ctx, st); err != nil {
+				return outcomeFailed, err
 			}
-		}
-		if runErr == nil {
-			return j.remove(ctx, st)
+			return outcomeResumed, nil
 		}
 		j.Phase = phaseReverting
 		if err := j.save(ctx, st); err != nil {
-			return fmt.Errorf("%w; %w", runErr, err)
+			return outcomeFailed, fmt.Errorf("%w; %w", runErr, err)
 		}
 	}
 	done, err := j.revert(ctx, pool)
 	if err != nil {
-		return fmt.Errorf("move of %s failed (%v) and could not be reverted: %w; "+
-			"journal kept at %s", j.OldRef, runErr, err, filepath.Join(moveJournalDir(), j.key()))
+		cause := "was interrupted"
+		if runErr != nil {
+			cause = fmt.Sprintf("failed (%v)", runErr)
+		}
+		return outcomeFailed, fmt.Errorf("move of %s %s and could not be reverted: %w; "+
+			"journal kept at %s", j.OldRef, cause, err, filepath.Join(moveJournalDir(), j.key()))
 	}
 	if err := j.remove(ctx, st); err != nil {
-		return err
+		return outcomeFailed, err
 	}
 	if done {
-		return nil
+		return outcomeCompleted, nil
 	}
 	if runErr == nil {
-		return fmt.Errorf("interrupted move of %s: %w", j.OldRef, errMoveReverted)
+		return outcomeReverted, fmt.Errorf("interrupted move of %s: %w", j.OldRef, errMoveReverted)
 	}
-	return fmt.Errorf("move of %s failed, nothing changed: %w: %w", j.OldRef, errMoveReverted, runErr)
+	return outcomeReverted, fmt.Errorf("move of %s failed, nothing changed: %w: %w", j.OldRef, errMoveReverted, runErr)
+}
+
+// resume runs the remaining steps, retrying up to moveMaxAttempts times.
+func (j *moveJournal) resume(ctx context.Context, pool *dbPool, st blob.Store) error {
+	var err error
+	for attempt := 1; attempt <= moveMaxAttempts; attempt++ {
+		if err = j.runSteps(ctx, pool, st, -1); err == nil {
+			return nil
+		}
+	}
+	return err
 }
 
 func (j *moveJournal) remove(ctx context.Context, st blob.Store) error {
@@ -420,40 +440,4 @@ func (j *moveJournal) revertStep(ctx context.Context, pool *dbPool, st moveStep)
 		return nil
 	}
 	return fmt.Errorf("unknown step kind %q", st.Kind)
-}
-
-// recoverMoves settles every journal a previous run left behind: resume,
-// and revert if resuming fails. It stops at the first journal it cannot
-// settle, since that one's state is unknown.
-func recoverMoves(ctx context.Context, pool *dbPool, report func(string)) error {
-	st, err := openJournalStore()
-	if err != nil {
-		return err
-	}
-	objs, err := st.List(ctx, journalKeyPrefix)
-	if err != nil {
-		return fmt.Errorf("list move journals: %w", err)
-	}
-	for _, o := range objs {
-		if !strings.HasSuffix(o.Key, ".json") {
-			continue
-		}
-		j, err := loadJournal(ctx, st, o.Key)
-		if err != nil {
-			return err
-		}
-		verb := "resumed"
-		if j.Phase == phaseReverting {
-			verb = "reverted"
-		}
-		ferr := j.finish(ctx, pool, st)
-		if ferr != nil && !errors.Is(ferr, errMoveReverted) {
-			return ferr
-		}
-		if ferr != nil {
-			verb = "reverted"
-		}
-		report(fmt.Sprintf("Recovered interrupted move of %s: %s", j.OldRef, verb))
-	}
-	return nil
 }
