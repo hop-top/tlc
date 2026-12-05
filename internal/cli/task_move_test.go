@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spf13/pflag"
+
 	"hop.top/tlc/internal/core"
 	"hop.top/tlc/internal/storage"
 )
@@ -93,6 +95,11 @@ func (f *moveFixture) blockedBy(t *testing.T, s *storage.SQLiteStorage, id strin
 
 func runMoveCmd(t *testing.T, args ...string) (string, error) {
 	t.Helper()
+	// Flag state lives on the package-level command; start each run clean.
+	TaskMoveCmd.Flags().VisitAll(func(f *pflag.Flag) {
+		_ = f.Value.Set(f.DefValue)
+		f.Changed = false
+	})
 	cmd := newTestCmd()
 	cmd.AddCommand(TaskCmd)
 	buf := new(bytes.Buffer)

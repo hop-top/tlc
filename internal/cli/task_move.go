@@ -13,7 +13,11 @@ import (
 	"hop.top/tlc/internal/uri"
 )
 
-var taskMoveTo string
+var (
+	taskMoveTo     string
+	taskMoveResume bool
+	taskMoveAbort  bool
+)
 
 // moveRecord is one task's move, planned or done.
 type moveRecord struct {
@@ -41,7 +45,7 @@ type movePlan struct {
 }
 
 var TaskMoveCmd = &cobra.Command{
-	Use:   "move <task-id|pattern>... --to <project>",
+	Use:   "move <task-id|pattern>... --to <project> | --resume|--abort [journal]...",
 	Short: "Move tasks to another project",
 	Long: `Move one or more tasks into another registered project.
 
@@ -55,26 +59,59 @@ the source, the target and any other project, is rewritten to the new
 location. A task is moved only if every such entry can be rewritten;
 otherwise nothing is written. --dry-run lists each rewrite.
 
-The target is a project id or any registry match (label, id prefix).`,
+The target is a project id or any registry match (label, id prefix).
+
+A move writes a journal first, retries failed steps, and reverts if they
+keep failing. A move that was cut short (crash, kill) leaves its journal
+behind; the next 'task move' settles it before doing anything else. To
+settle journals without moving anything:
+
+  --resume  resume each leftover journal, reverting it if resuming fails
+  --abort   revert each leftover journal without trying to resume; a
+            move whose source is already gone had finished and is
+            reported as completed, not undone
+
+Both take optional arguments naming journals, by moved task ref (as
+printed, e.g. hop-top/tlc/T-0042) or journal file name; none means all.
+--resume, --abort and --to exclude each other. Each journal is reported as
+resumed, reverted, completed or failed (journal kept), and the exit status
+is non-zero if any failed. --dry-run lists the journals and what each would
+get.`,
 	Example: `  tlc task move T-0042 --to hop-top/kit
   tlc task move T-0042 T-0043 --to kit --dry-run
-  tlc task move T-0042 --to kit -f json`,
+  tlc task move T-0042 --to kit -f json
+  tlc task move --resume
+  tlc task move --abort hop-top/tlc/T-0042 -f json`,
 	Annotations: map[string]string{
 		"kit/side-effect": "write-local",
 		"kit/idempotent":  "no",
 	},
-	Args: cobra.MinimumNArgs(1),
+	Args: func(cmd *cobra.Command, args []string) error {
+		if taskMoveResume || taskMoveAbort {
+			return nil
+		}
+		return cobra.MinimumNArgs(1)(cmd, args)
+	},
 	RunE: runTaskMove,
 }
 
 func init() {
 	TaskMoveCmd.Flags().StringVar(&taskMoveTo, "to", "", "Target project (id, label or prefix)")
-	if err := TaskMoveCmd.MarkFlagRequired("to"); err != nil {
-		panic(err)
-	}
+	TaskMoveCmd.Flags().BoolVar(&taskMoveResume, "resume", false,
+		"Resume leftover move journals (revert those that cannot resume)")
+	TaskMoveCmd.Flags().BoolVar(&taskMoveAbort, "abort", false,
+		"Revert leftover move journals without resuming")
+	TaskMoveCmd.MarkFlagsMutuallyExclusive("resume", "abort", "to")
+	TaskMoveCmd.MarkFlagsOneRequired("resume", "abort", "to")
 }
 
 func runTaskMove(cmd *cobra.Command, args []string) error {
+	switch {
+	case taskMoveResume:
+		return runMoveRecover(cmd, args, modeResume, dryRunSkipsWrite(cmd))
+	case taskMoveAbort:
+		return runMoveRecover(cmd, args, modeAbort, dryRunSkipsWrite(cmd))
+	}
 	s, err := getStorage()
 	if err != nil {
 		return err
