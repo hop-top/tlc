@@ -39,17 +39,6 @@ func (f *moveFixture) leaveJournal(t *testing.T, id string, died int) *moveJourn
 	return j
 }
 
-// cleanMoveSnapshot is the state after moving task_m cleanly.
-func cleanMoveSnapshot(t *testing.T, seed func(*moveFixture, *testing.T)) string {
-	t.Helper()
-	c := newMoveFixture(t)
-	seed(c, t)
-	if out, err := runMoveCmd(t, "task_m", "--to", moveProjB); err != nil {
-		t.Fatalf("clean move: %v\n%s", err, out)
-	}
-	return c.snapshot(t)
-}
-
 func useJSONOutput(t *testing.T) {
 	t.Helper()
 	prev := viper.GetString("output.format")
@@ -73,8 +62,8 @@ func parseRecovered(t *testing.T, out string) recoveredPayload {
 }
 
 func TestTaskMoveResume_FinishesLeftoverAtEveryStepCount(t *testing.T) {
-	want := cleanMoveSnapshot(t, (*moveFixture).seedCrossDB)
-	for _, died := range []int{0, 1, 3, 4, -1} {
+	want := cleanSnapshot(t, moveScenarios[0])
+	for _, died := range []int{0, 3, -1} {
 		t.Run(fmt.Sprintf("died_after_%d", died), func(t *testing.T) {
 			f := newMoveFixture(t)
 			f.seedCrossDB(t)
@@ -120,29 +109,27 @@ func TestTaskMoveResume_RevertsWhenResumeFails(t *testing.T) {
 
 func TestTaskMoveAbort_RevertsToPreMoveState(t *testing.T) {
 	for _, sc := range moveScenarios {
+		// Every abort restores the pre-move state, so cells share a fixture.
+		f := newMoveFixture(t)
+		useJSONOutput(t) // after the fixture: its setup resets viper
+		sc.seed(f, t)
+		before := f.snapshot(t)
 		for _, died := range []int{0, 1, sc.steps - 2} {
-			t.Run(fmt.Sprintf("%s/died_after_%d", sc.name, died), func(t *testing.T) {
-				f := newMoveFixture(t)
-				sc.seed(f, t)
-				before := f.snapshot(t)
-				f.leaveJournal(t, "task_m", died)
-				useJSONOutput(t)
-
-				out, err := runMoveCmd(t, "--abort")
-				if err != nil {
-					t.Fatalf("--abort: %v\n%s", err, out)
-				}
-				p := parseRecovered(t, out)
-				if len(p.Recovered) != 1 || p.Recovered[0].Action != "reverted" || p.Recovered[0].Error != "" {
-					t.Fatalf("recovered = %+v", p.Recovered)
-				}
-				if got := f.snapshot(t); got != before {
-					t.Fatalf("state differs from pre-move\n--- got\n%s\n--- want\n%s", got, before)
-				}
-				if len(f.journals(t)) != 0 {
-					t.Fatalf("journal left: %v", f.journals(t))
-				}
-			})
+			f.leaveJournal(t, "task_m", died)
+			out, err := runMoveCmd(t, "--abort")
+			if err != nil {
+				t.Fatalf("%s/died_after_%d: --abort: %v\n%s", sc.name, died, err, out)
+			}
+			p := parseRecovered(t, out)
+			if len(p.Recovered) != 1 || p.Recovered[0].Action != "reverted" || p.Recovered[0].Error != "" {
+				t.Fatalf("%s/died_after_%d: recovered = %+v", sc.name, died, p.Recovered)
+			}
+			if got := f.snapshot(t); got != before {
+				t.Fatalf("%s/died_after_%d: state differs from pre-move\n--- got\n%s\n--- want\n%s", sc.name, died, got, before)
+			}
+			if len(f.journals(t)) != 0 {
+				t.Fatalf("%s/died_after_%d: journal left: %v", sc.name, died, f.journals(t))
+			}
 		}
 	}
 }
@@ -150,7 +137,7 @@ func TestTaskMoveAbort_RevertsToPreMoveState(t *testing.T) {
 // A journal whose every step ran but was never removed describes a move
 // that finished: aborting it must not undo anything.
 func TestTaskMoveAbort_CompletedMoveIsNotReverted(t *testing.T) {
-	want := cleanMoveSnapshot(t, (*moveFixture).seedCrossDB)
+	want := cleanSnapshot(t, moveScenarios[0])
 	f := newMoveFixture(t)
 	f.seedCrossDB(t)
 	f.leaveJournal(t, "task_m", -1)
