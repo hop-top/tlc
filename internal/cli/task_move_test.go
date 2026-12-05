@@ -3,13 +3,17 @@ package cli
 import (
 	"bytes"
 	"context"
+	"fmt"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/spf13/pflag"
+	"github.com/spf13/viper"
 
 	"hop.top/tlc/internal/core"
 	"hop.top/tlc/internal/storage"
@@ -32,10 +36,62 @@ type moveFixture struct {
 	journalDir string
 }
 
+var (
+	moveTemplateOnce  sync.Once
+	moveTemplateBytes []byte
+	moveTemplateErr   error
+)
+
+// moveTemplateDB returns a fully migrated, empty database file. Migrating
+// a fresh database costs seconds under -race and every fixture needs
+// three, so it is done once and the bytes copied.
+func moveTemplateDB(t *testing.T) []byte {
+	t.Helper()
+	moveTemplateOnce.Do(func() {
+		dir, err := os.MkdirTemp("", "tlc-move-template-*")
+		if err != nil {
+			moveTemplateErr = err
+			return
+		}
+		defer func() { _ = os.RemoveAll(dir) }()
+		p := filepath.Join(dir, "template.sqlite")
+		s, err := storage.NewSQLiteStorage(p)
+		if err != nil {
+			moveTemplateErr = err
+			return
+		}
+		if err := s.Close(); err != nil {
+			moveTemplateErr = err
+			return
+		}
+		if fi, err := os.Stat(p + "-wal"); err == nil && fi.Size() > 0 {
+			moveTemplateErr = fmt.Errorf("template database left a non-empty WAL")
+			return
+		}
+		moveTemplateBytes, moveTemplateErr = os.ReadFile(p)
+	})
+	if moveTemplateErr != nil {
+		t.Fatalf("migrated template database: %v", moveTemplateErr)
+	}
+	return moveTemplateBytes
+}
+
+// seedMigratedDB writes an already-migrated empty database at path.
+func seedMigratedDB(t *testing.T, path string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, moveTemplateDB(t), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func newMoveFixture(t *testing.T) *moveFixture {
 	t.Helper()
 	ctx, cleanup := setupTestDir(t)
 	defer cleanup()
+	seedMigratedDB(t, viper.GetString("storage.db_path"))
 	local, err := getStorageRaw()
 	if err != nil {
 		t.Fatalf("getStorageRaw: %v", err)
@@ -51,6 +107,7 @@ func newMoveFixture(t *testing.T) *moveFixture {
 	f := &moveFixture{ctx: ctx, local: local, journalDir: jd}
 	open := func(name string) (*storage.SQLiteStorage, string) {
 		p := filepath.Join(t.TempDir(), name+".sqlite")
+		seedMigratedDB(t, p)
 		s, err := storage.NewSQLiteStorage(p)
 		if err != nil {
 			t.Fatalf("open %s: %v", name, err)
