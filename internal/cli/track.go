@@ -59,6 +59,12 @@ none. --dry-run prints what would be created without writing.
 --meta key=value (repeatable) stores user meta on the new track; it cannot
 be combined with --recipe.
 
+With --format json or yaml (or csv, or --template) a single create prints
+the track as one record with the fields of a track list row, plus
+"scaffolded" (files written, relative to the project root) and "warnings".
+A dry run prints the fields known before the write and "dry_run": true,
+and scaffolds nothing.
+
 Examples:
   tlc track create "Browser rendering" --type feature
   tlc track create "Review 42" --meta owner=ana --meta env=prod
@@ -89,7 +95,15 @@ func runTrackCreate(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	w := cmd.OutOrStdout()
+	ro, err := resolveRecordOpts(cmd, trackRecordFields)
+	if err != nil {
+		return err
+	}
+	structured := ro.structured()
 	if kitcli.IsDryRun(cmd) {
+		if structured {
+			return writeTrackCreateRecord(w, ro, track, nil, nil, true)
+		}
 		printTrackCreateDryRun(w, track)
 		return nil
 	}
@@ -103,11 +117,64 @@ func runTrackCreate(cmd *cobra.Command, args []string) error {
 	if err := newTrackService(s).CreateTrack(context.Background(), track); err != nil {
 		return err //nolint:wrapcheck // the service names the slug or type that was refused
 	}
+	if structured {
+		// The scaffold reports through its writer; collect it so the
+		// document carries the result and nothing else reaches stdout.
+		sc := &scaffoldCollector{}
+		var files []string
+		if configDir := resolveConfigDir(); configDir != "" {
+			scaffoldTrackDir(sc, track, configDir)
+			files = scaffoldedFiles(track, configDir)
+		}
+		return writeTrackCreateRecord(w, ro, track, files, sc.warnings, false)
+	}
 	printTrackCreated(w, track)
 	if configDir := resolveConfigDir(); configDir != "" {
 		scaffoldTrackDir(w, track, configDir)
 	}
 	return nil
+}
+
+// trackCreateRecord is a created track in structured output: the record
+// `track list` emits per row, plus what the scaffold wrote and the
+// preview marker.
+type trackCreateRecord struct {
+	trackRecord
+	Scaffolded []string `json:"scaffolded"`
+	Warnings   []string `json:"warnings"`
+	DryRun     bool     `json:"dry_run"`
+}
+
+// trackCreateRealFields is the record a create carries.
+var trackCreateRealFields = append(append([]string{}, trackRecordFields...), "scaffolded", "warnings")
+
+// trackCreateDryRunFields is what a preview can honestly carry: id, seq,
+// display_id, status and the timestamps are all settled by the write, and
+// nothing is scaffolded.
+var trackCreateDryRunFields = []string{
+	"slug", "title", "type", "assigned_to", "due_at", "meta", "dry_run",
+}
+
+// writeTrackCreateRecord renders the created (or would-be) track as ONE
+// record.
+func writeTrackCreateRecord(w io.Writer, ro recordOpts, track *core.Track, files, warnings []string, dryRun bool) error {
+	if files == nil {
+		files = []string{}
+	}
+	if warnings == nil {
+		warnings = []string{}
+	}
+	rec := trackCreateRecord{
+		trackRecord: newTrackRecord(track, nil, core.TrackProgress{}),
+		Scaffolded:  files,
+		Warnings:    warnings,
+		DryRun:      dryRun,
+	}
+	fields := trackCreateRealFields
+	if dryRun {
+		fields = trackCreateDryRunFields
+	}
+	return writeRecords(w, ro, fields, rec, true)
 }
 
 // newTrackBase builds the track a create would write from its slug (""

@@ -40,6 +40,11 @@
   and `--template`: one record with the fields of a `task list` row;
   a preview omits `seq` and `display_id` and adds `"dry_run": true`.
   Default text output is unchanged.
+- `track create` (real and `--dry-run`) honours `--format json|yaml|csv`
+  and `--template` the same way: one record with the fields of a
+  `track list` row plus `scaffolded` (project-relative paths) and
+  `warnings`; a preview carries only the fields known before the write
+  and `"dry_run": true`, and scaffolds nothing.
 
 ### Changed
 
