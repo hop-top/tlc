@@ -1,0 +1,10 @@
+Squad: Core Team
+  ID:          core-team
+  Type:        stream-aligned
+  Domain:      platform
+  Description: Core platform delivery squad.
+  Members:     avery, bolt-bot, noor
+  Golden path: not defined
+  Scope:       ops=read,write; tools=git,tlc
+  Created:     2026-12-08 03:47:53
+  Updated:     2026-12-08 03:47:53
