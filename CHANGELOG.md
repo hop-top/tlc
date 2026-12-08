@@ -34,6 +34,13 @@
   Default policy: `delete-requires-note`. See
   [`docs/policies.md`](docs/policies.md). (T-1192)
 
+### Fixed
+
+- `task create` (real and `--dry-run`) honours `--format json|yaml|csv`
+  and `--template`: one record with the fields of a `task list` row;
+  a preview omits `seq` and `display_id` and adds `"dry_run": true`.
+  Default text output is unchanged.
+
 ### Changed
 
 - Bumped `hop.top/kit` to the 12fcc-leak branch tip (strict
