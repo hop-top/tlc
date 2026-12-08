@@ -128,36 +128,41 @@ func ResolveSquadMembers(squadID string) ([]string, error) {
 // resolveSquadMembersWith is the testable core. Trusts the injected runner —
 // callers needing the on-PATH check must use ResolveSquadMembers instead.
 func resolveSquadMembersWith(squadID string, run commandRunner) ([]string, error) {
-	out, err := run("aps", "squad", "show", squadID)
+	out, err := run("aps", "squad", "show", squadID, "--format", "json")
 	if err != nil {
 		return nil, fmt.Errorf("aps squad show %s: %w", squadID, err)
 	}
-	return parseSquadMembers(string(out)), nil
+	members, err := parseAPSSquadMembers(out)
+	if err != nil {
+		return nil, fmt.Errorf("aps squad show %s: %w", squadID, err)
+	}
+	return members, nil
 }
 
-// parseSquadMembers extracts member profile IDs from `aps squad show` output.
-// Expects lines under a "members:" key, each prefixed with "- ".
-func parseSquadMembers(output string) []string {
+// apsSquad is the part of an `aps squad show <id> --format json` document
+// that squad resolution reads; aps emits more fields, which decoding ignores.
+type apsSquad struct {
+	Members []string `json:"members"`
+}
+
+// parseAPSSquadMembers decodes `aps squad show --format json` output.
+// Blank entries are dropped. Anything other than a non-null JSON object
+// returns an error so human text or error banners never yield an empty squad.
+func parseAPSSquadMembers(output []byte) ([]string, error) {
+	var sq *apsSquad
+	if err := json.Unmarshal(output, &sq); err != nil {
+		return nil, fmt.Errorf("decode aps squad show: %w", err)
+	}
+	if sq == nil {
+		return nil, fmt.Errorf("decode aps squad show: null document")
+	}
 	var members []string
-	inMembers := false
-	for _, line := range strings.Split(output, "\n") {
-		trimmed := strings.TrimSpace(line)
-		if trimmed == "members:" {
-			inMembers = true
-			continue
-		}
-		if inMembers {
-			if strings.HasPrefix(trimmed, "- ") {
-				member := strings.TrimSpace(strings.TrimPrefix(trimmed, "- "))
-				if member != "" {
-					members = append(members, member)
-				}
-			} else if trimmed != "" && !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t") {
-				break // new top-level key
-			}
+	for _, m := range sq.Members {
+		if trimmed := strings.TrimSpace(m); trimmed != "" {
+			members = append(members, trimmed)
 		}
 	}
-	return members
+	return members, nil
 }
 
 // apsProfile is the part of an `aps profile list --format json` row that
