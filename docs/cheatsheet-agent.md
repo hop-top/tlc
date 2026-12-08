@@ -226,6 +226,8 @@ Tracks group tasks into work streams with lifecycle, state, and progress.
 ```bash
 tlc track create "Browser rendering" --type feature
 tlc track create "Auth fix" --type bug --id auth-fix --assigned-to @me
+tlc track create "Auth fix" --format json        # one record: track fields + scaffolded[] + warnings[]
+tlc track create "Auth fix" --dry-run --format json   # preview: known fields + "dry_run": true, nothing scaffolded
 tlc track list                                   # table: ID, Title, Type, Status, State, Progress
 tlc track list --status active --type feature
 tlc track list --state stale

@@ -250,3 +250,61 @@ func printNextSteps(w io.Writer, track *core.Track, configDir, trackDir string) 
 	_, _ = fmt.Fprintf(w, "  [optional] Add %s/tracks/%s/spec.md — detailed spec / ADR\n", relBase, dirName)
 	_, _ = fmt.Fprintf(w, "  [optional] tlc task create \"...\" --track %s  — link tasks manually\n", dirName)
 }
+
+// scaffoldCollector is the writer a structured create hands the scaffold:
+// it keeps the warnings the scaffold would have printed and drops the
+// human listing and next-step hints.
+type scaffoldCollector struct {
+	warnings []string
+}
+
+const scaffoldWarningPrefix = "  Warning: "
+
+func (c *scaffoldCollector) Write(p []byte) (int, error) {
+	for _, line := range strings.Split(string(p), "\n") {
+		if msg, ok := strings.CutPrefix(line, scaffoldWarningPrefix); ok {
+			c.warnings = append(c.warnings, msg)
+		}
+	}
+	return len(p), nil
+}
+
+// scaffoldedFiles lists the scaffold files that exist for track, relative
+// to the working directory (the project root) like the human listing.
+func scaffoldedFiles(track *core.Track, configDir string) []string {
+	rel := configDirRelResolved(configDir)
+	name := trackScaffoldDirName(track)
+	var out []string
+	for _, f := range []string{
+		filepath.Join(tracksDir(), name, "metadata.json"),
+		filepath.Join(tracksDir(), name, "plan.md"),
+		filepath.Join(tracksDir(), "tracks.md"),
+	} {
+		if _, err := os.Stat(filepath.Join(configDir, f)); err == nil {
+			out = append(out, filepath.Join(rel, f))
+		}
+	}
+	return out
+}
+
+// configDirRelResolved is configDirRelToCwd with symlinks resolved on both
+// sides, so a symlinked cwd (macOS /var vs /private/var) still yields a
+// path relative to the project root rather than a bare basename. A
+// structured document needs a path a caller can join to the root.
+func configDirRelResolved(configDir string) string {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return configDirRelToCwd(configDir)
+	}
+	if r, err := filepath.EvalSymlinks(cwd); err == nil {
+		cwd = r
+	}
+	if r, err := filepath.EvalSymlinks(configDir); err == nil {
+		configDir = r
+	}
+	rel, err := filepath.Rel(cwd, configDir)
+	if err != nil || strings.HasPrefix(rel, "..") {
+		return configDirRelToCwd(configDir)
+	}
+	return rel
+}
