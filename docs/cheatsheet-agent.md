@@ -41,6 +41,8 @@ tlc task create "Title" --tag feat --priority P1
 tlc task create "Title" --assigned-to exo
 tlc task create "Title" --blocked-by T-0041 --blocked-by other-project/T-0007
 tlc task create "Title" --effort M -d "Details"
+tlc task create "Title" --format json            # the new task as one record (id, display_id, ...)
+tlc task create "Title" --dry-run --format json  # preview: same record + "dry_run": true, no seq/display_id
 ```
 
 | Flag | Values | Purpose |

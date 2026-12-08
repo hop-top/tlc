@@ -35,6 +35,11 @@ subset of the steps, --assign picks assignees for steps that name none.
 --dry-run prints what would be created without writing, for both a
 single task and a recipe run. It is not available with --interactive.
 
+With --format json or yaml (or csv, or --template) a single create prints
+the task as one record with the fields of a task list row. A dry run
+prints the same record without seq and display_id, which storage has not
+allocated, and with "dry_run": true.
+
 Examples:
   tlc task create "Fix login" --track auth
   tlc task create --recipe fix-flow --for T-0042
@@ -110,7 +115,15 @@ Examples:
 		}
 
 		dryRun := kitcli.IsDryRun(cmd)
-		err = saveTask(cmd.OutOrStdout(), taskID, title, taskDescription, status, taskAssignedTo, taskEffort, taskPriority, taskTags, taskReference, meta, staleTimeout, &sched, dryRun)
+		ro, err := resolveRecordOpts(cmd, taskRecordFields)
+		if err != nil {
+			return err
+		}
+		var structured *recordOpts
+		if ro.structured() {
+			structured = &ro
+		}
+		err = saveTask(cmd.OutOrStdout(), structured, taskID, title, taskDescription, status, taskAssignedTo, taskEffort, taskPriority, taskTags, taskReference, meta, staleTimeout, &sched, dryRun)
 		if err != nil {
 			return err
 		}
@@ -208,7 +221,7 @@ func createTaskInteractive(initialTitle string) error {
 
 	// Never a dry run: the caller refuses --dry-run before showing the
 	// form rather than prompting for a task it would discard.
-	err := saveTask(os.Stdout, "", title, description, status, assignee, effort, prio, tags, "", meta, nil, nil, false)
+	err := saveTask(os.Stdout, nil, "", title, description, status, assignee, effort, prio, tags, "", meta, nil, nil, false)
 	if err != nil {
 		return err
 	}
@@ -310,7 +323,11 @@ func vocabOptionLabel(name, label string) string {
 // and the stage gate, so a preview is refused by exactly what would
 // refuse the real thing rather than reporting a create that cannot
 // happen.
-func saveTask(w io.Writer, id, title, description, status, assignedTo, effort, priority string, tags []string, reference string, meta map[string]interface{}, staleTimeout *time.Duration, sched *taskScheduling, dryRun bool) error {
+//
+// A non-nil structured request renders the task as one record (json,
+// yaml, csv or a template) and nothing else on w: the human chatter
+// that accompanies a create is dropped or sent to stderr.
+func saveTask(w io.Writer, structured *recordOpts, id, title, description, status, assignedTo, effort, priority string, tags []string, reference string, meta map[string]interface{}, staleTimeout *time.Duration, sched *taskScheduling, dryRun bool) error {
 	description = unescapeMarkdown(description)
 	log.Debug("Saving task", "id", id, "title", title, "status", status)
 
@@ -367,6 +384,13 @@ func saveTask(w io.Writer, id, title, description, status, assignedTo, effort, p
 		return err
 	}
 	defer func() { _ = s.Close() }()
+
+	// Structured output owns w; anything human written along the way
+	// (an auto-created track, a warning) must not corrupt the document.
+	human, warn := w, w
+	if structured != nil {
+		human, warn = io.Discard, os.Stderr
+	}
 
 	ctx := context.Background()
 	if blockedBy := core.NormalizeBlockedBy(meta["blocked_by"]); len(blockedBy) > 0 {
@@ -441,7 +465,7 @@ func saveTask(w io.Writer, id, title, description, status, assignedTo, effort, p
 	// Link to track if specified.
 	var parentTrackType string
 	if taskTrack != "" {
-		resolved, trackErr := resolveOrCreateTrack(ctx, w, s, taskTrack)
+		resolved, trackErr := resolveOrCreateTrack(ctx, human, s, taskTrack)
 		if trackErr != nil {
 			return trackErr
 		}
@@ -472,6 +496,9 @@ func saveTask(w io.Writer, id, title, description, status, assignedTo, effort, p
 	// CreateTask would burn a per-project sequence number and leave a
 	// gap in the alias run with no task behind it.
 	if dryRun {
+		if structured != nil {
+			return writeTaskCreateRecord(w, *structured, task, true)
+		}
 		printTaskCreateDryRun(w, task)
 		return nil
 	}
@@ -501,7 +528,11 @@ func saveTask(w io.Writer, id, title, description, status, assignedTo, effort, p
 		Note:      "Task created via CLI",
 	}
 	if err := s.AddLog(ctx, logEntry); err != nil {
-		_, _ = fmt.Fprintf(w, "Warning: failed to write log: %v\n", err)
+		_, _ = fmt.Fprintf(warn, "Warning: failed to write log: %v\n", err)
+	}
+
+	if structured != nil {
+		return writeTaskCreateRecord(w, *structured, task, false)
 	}
 
 	// Display alias by default; verbose output adds the durable TypeID.
@@ -514,6 +545,38 @@ func saveTask(w io.Writer, id, title, description, status, assignedTo, effort, p
 		_, _ = fmt.Fprintf(w, "  ID: %s\n", task.ID)
 	}
 	return nil
+}
+
+// taskCreateRecord is a created task in structured output: the same
+// record `task list` emits per row, plus the preview marker.
+type taskCreateRecord struct {
+	taskRecord
+	DryRun bool `json:"dry_run"`
+}
+
+// taskCreateDryRunFields is the record a preview can honestly carry:
+// seq and display_id are allocated by storage on insert, so a preview has
+// neither. id and reference are settled before the write and stay.
+var taskCreateDryRunFields = func() []string {
+	out := make([]string, 0, len(taskRecordFields)+1)
+	for _, f := range taskRecordFields {
+		if f != "seq" && f != "display_id" {
+			out = append(out, f)
+		}
+	}
+	return append(out, "dry_run")
+}()
+
+// writeTaskCreateRecord renders the created (or would-be) task as ONE
+// record. A real create carries exactly the `task list` fields; a
+// preview drops what does not exist yet and adds "dry_run": true.
+func writeTaskCreateRecord(w io.Writer, ro recordOpts, task *core.Task, dryRun bool) error {
+	rec := taskCreateRecord{taskRecord: taskRecords([]*core.Task{task})[0], DryRun: dryRun}
+	fields := taskRecordFields
+	if dryRun {
+		fields = taskCreateDryRunFields
+	}
+	return writeRecords(w, ro, fields, rec, true)
 }
 
 // printTaskCreateDryRun reports the task a real create would have
