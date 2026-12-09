@@ -96,18 +96,32 @@ func TestTaskCreateStructuredFormats(t *testing.T) {
 			bin, home, env := statusVocabFixture(t, customStatusConfig)
 			runTLCOK(t, bin, home, env, "task", "create", "seed one")
 			out := runTLCStdout(t, bin, home, env,
-				"task", "create", "probe dry", "--dry-run", "--format", format)
-			doc := decodeCreateDoc(t, format, out)
+				"task", "create", "probe dry", "--dry-run", "--format", format, "-p", "P1", "--tag", "alpha")
+			plan := decodePlan(t, format, out)
 
-			if doc["dry_run"] != true {
-				t.Errorf("dry_run = %v, want true\n%s", doc["dry_run"], out)
+			if plan.Command != "tlc task create" {
+				t.Errorf("command = %q, want tlc task create\n%s", plan.Command, out)
 			}
-			if doc["title"] != "probe dry" {
-				t.Errorf("title = %v, want probe dry", doc["title"])
+			if plan.GeneratedAt == "" {
+				t.Errorf("plan lacks generated_at:\n%s", out)
 			}
-			for _, k := range []string{"seq", "display_id"} {
-				if _, ok := doc[k]; ok {
-					t.Errorf("preview carries %q, which storage has not allocated:\n%s", k, out)
+			if len(plan.Effects) != 1 {
+				t.Fatalf("effects = %d, want one (the task row):\n%s", len(plan.Effects), out)
+			}
+			e := plan.Effects[0]
+			if e.Kind != "create" || !strings.HasPrefix(e.Target, "task:") {
+				t.Errorf("effect = %+v, want a create of a task:\n%s", e, out)
+			}
+			for _, want := range []string{"probe dry", "P1", "alpha"} {
+				if !strings.Contains(e.Detail, want) {
+					t.Errorf("effect detail %q lacks %q", e.Detail, want)
+				}
+			}
+			// The plan is not the entity: no record fields at the top level.
+			raw := decodeCreateDoc(t, format, out)
+			for _, k := range []string{"dry_run", "title", "seq", "display_id", "id", "status"} {
+				if _, ok := raw[k]; ok {
+					t.Errorf("plan carries entity key %q:\n%s", k, out)
 				}
 			}
 
@@ -121,7 +135,58 @@ func TestTaskCreateStructuredFormats(t *testing.T) {
 				t.Errorf("next display_id = %v, want T-0002 (dry run burned a seq)", got)
 			}
 		})
+
+		t.Run(format+"/dry-run-new-track", func(t *testing.T) {
+			bin, home, env := statusVocabFixture(t, customStatusConfig)
+			out := runTLCStdout(t, bin, home, env,
+				"task", "create", "probe dry", "--dry-run", "--no-prompt", "--track", "fresh-track", "--format", format)
+			plan := decodePlan(t, format, out)
+
+			if len(plan.Effects) != 2 {
+				t.Fatalf("effects = %d, want the track and the task:\n%s", len(plan.Effects), out)
+			}
+			if plan.Effects[0].Kind != "create" || plan.Effects[0].Target != "track:fresh-track" {
+				t.Errorf("first effect = %+v, want the auto-created track:\n%s", plan.Effects[0], out)
+			}
+			if !strings.HasPrefix(plan.Effects[1].Target, "task:") || !strings.Contains(plan.Effects[1].Detail, "fresh-track") {
+				t.Errorf("second effect = %+v, want the task linked to the track", plan.Effects[1])
+			}
+			if listed := runTLCStdout(t, bin, home, env, "track", "list", "--format", "json"); strings.Contains(listed, "fresh-track") {
+				t.Errorf("dry run created the track:\n%s", listed)
+			}
+		})
 	}
+}
+
+// planEffect and planDoc are the plan document kit's RenderPlan writes.
+type planEffect struct {
+	Kind       string `json:"kind" yaml:"kind"`
+	Target     string `json:"target" yaml:"target"`
+	Reversible bool   `json:"reversible" yaml:"reversible"`
+	Detail     string `json:"detail" yaml:"detail"`
+}
+
+type planDoc struct {
+	Command     string       `json:"command" yaml:"command"`
+	Effects     []planEffect `json:"effects" yaml:"effects"`
+	Warnings    []string     `json:"warnings" yaml:"warnings"`
+	GeneratedAt string       `json:"generated_at" yaml:"generated_at"`
+}
+
+func decodePlan(t *testing.T, format, out string) planDoc {
+	t.Helper()
+	var p planDoc
+	var err error
+	switch format {
+	case "json":
+		err = json.Unmarshal([]byte(out), &p)
+	case "yaml":
+		err = yaml.Unmarshal([]byte(out), &p)
+	}
+	if err != nil {
+		t.Fatalf("stdout is not one %s plan: %v\n%s", format, err, out)
+	}
+	return p
 }
 
 // TestTaskCreateHumanOutputUnchanged pins the default rendering.

@@ -50,29 +50,45 @@ func titleFromID(id string) string {
 	return strings.Join(words, " ")
 }
 
+// newAutoTrack builds the track an auto-create would store for input and
+// refuses it the way the real create does: a slug the write path rejects,
+// or no way to confirm without --no-prompt. It writes nothing, so a dry
+// run can plan the create with exactly the real run's refusals.
+func newAutoTrack(w io.Writer, input string) (*core.Track, error) {
+	// Write path: the typed reference becomes a brand-new slug.
+	if err := core.ValidateNewTrackSlug(input, getConfigSlugMaxLen()); err != nil {
+		return nil, fmt.Errorf(
+			"cannot auto-create track: %w; "+
+				"run 'tlc track create' manually",
+			err,
+		)
+	}
+	if !taskNoPrompt && !writerInteractive(w) {
+		return nil, fmt.Errorf(
+			"track %q does not exist; "+
+				"use --no-prompt to auto-create in non-interactive mode",
+			input,
+		)
+	}
+	return &core.Track{
+		ID:    input,
+		Title: titleFromID(input),
+		Type:  getConfigDefaultTrackType(),
+	}, nil
+}
+
 // autoCreateTrack creates a track after confirmation (unless
 // --no-prompt). Writes status to w. Returns the new track ID.
 func autoCreateTrack(
 	ctx context.Context, w io.Writer,
 	s *storage.SQLiteStorage, input string,
 ) (string, error) {
-	// Write path: the typed reference becomes a brand-new slug.
-	if err := core.ValidateNewTrackSlug(input, getConfigSlugMaxLen()); err != nil {
-		return "", fmt.Errorf(
-			"cannot auto-create track: %w; "+
-				"run 'tlc track create' manually",
-			err,
-		)
+	track, err := newAutoTrack(w, input)
+	if err != nil {
+		return "", err
 	}
 
 	if !taskNoPrompt {
-		if !writerInteractive(w) {
-			return "", fmt.Errorf(
-				"track %q does not exist; "+
-					"use --no-prompt to auto-create in non-interactive mode",
-				input,
-			)
-		}
 		var confirm bool
 		err := huh.NewForm(
 			huh.NewGroup(
@@ -90,15 +106,6 @@ func autoCreateTrack(
 				input, input,
 			)
 		}
-	}
-
-	title := titleFromID(input)
-	trackType := getConfigDefaultTrackType()
-
-	track := &core.Track{
-		ID:    input,
-		Title: title,
-		Type:  trackType,
 	}
 
 	svc := core.NewTrackService(s, s, core.WithSlugMaxLen(getConfigSlugMaxLen()))

@@ -42,7 +42,7 @@ tlc task create "Title" --assigned-to exo
 tlc task create "Title" --blocked-by T-0041 --blocked-by other-project/T-0007
 tlc task create "Title" --effort M -d "Details"
 tlc task create "Title" --format json            # the new task as one record (id, display_id, ...)
-tlc task create "Title" --dry-run --format json  # preview: same record + "dry_run": true, no seq/display_id
+tlc task create "Title" --dry-run --format json  # preview: kit plan (command, effects, warnings), writes nothing
 ```
 
 | Flag | Values | Purpose |
@@ -227,7 +227,7 @@ Tracks group tasks into work streams with lifecycle, state, and progress.
 tlc track create "Browser rendering" --type feature
 tlc track create "Auth fix" --type bug --id auth-fix --assigned-to @me
 tlc track create "Auth fix" --format json        # one record: track fields + scaffolded[] + warnings[]
-tlc track create "Auth fix" --dry-run --format json   # preview: known fields + "dry_run": true, nothing scaffolded
+tlc track create "Auth fix" --dry-run --format json   # preview: kit plan, one effect per row and scaffold file
 tlc track list                                   # table: ID, Title, Type, Status, State, Progress
 tlc track list --status active --type feature
 tlc track list --state stale
