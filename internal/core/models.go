@@ -580,13 +580,13 @@ type Task struct {
 }
 
 type RegisteredProject struct {
-	ProjectID    string    `json:"project_id"`
-	DBPath       string    `json:"db_path"`
-	SpaceURI     string    `json:"space_uri,omitempty"`
-	Label        string    `json:"label,omitempty"`
-	RegisteredAt time.Time `json:"registered_at"`
-	LastSeenAt   time.Time `json:"last_seen_at"`
-	Status       string    `json:"status"`
+	ProjectID    string    `json:"project_id" yaml:"project_id"`
+	DBPath       string    `json:"db_path" yaml:"db_path"`
+	SpaceURI     string    `json:"space_uri,omitempty" yaml:"space_uri,omitempty"`
+	Label        string    `json:"label,omitempty" yaml:"label,omitempty"`
+	RegisteredAt time.Time `json:"registered_at" yaml:"registered_at"`
+	LastSeenAt   time.Time `json:"last_seen_at" yaml:"last_seen_at"`
+	Status       string    `json:"status" yaml:"status"`
 }
 
 type LogEntry struct {

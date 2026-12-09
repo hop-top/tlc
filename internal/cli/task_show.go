@@ -98,7 +98,15 @@ the full log history sorted by configured direction.`,
 
 		ctx := context.Background()
 
-		var errs []error
+		// With several ids, structured output is ONE document: an array
+		// of the same records a single id prints. Collected here and
+		// written after the loop, so stdout stays parseable.
+		var (
+			errs     []error
+			recBatch []taskRecord
+			docBatch []map[string]any
+		)
+		batch := len(args) > 1
 		for i, id := range args {
 			canonical, parseErr := parseTaskRefForCLI(ctx, s, id)
 			if parseErr != nil {
@@ -132,7 +140,9 @@ the full log history sorted by configured direction.`,
 				}
 			}
 
-			if i > 0 {
+			format := viper.GetString("output.format")
+			collect := batch && (bareRecord || format == formatJSON || format == formatYAML)
+			if i > 0 && !collect {
 				_, _ = fmt.Fprintln(cmd.OutOrStdout())
 			}
 
@@ -142,23 +152,28 @@ the full log history sorted by configured direction.`,
 				refs := task.BlockedBy()
 				rec := newTaskRecord(task, blockerSummariesToJSON(refs,
 					resolveBlockedBySummaries(ctx, s, res.Storage, refs)))
+				if collect {
+					recBatch = append(recBatch, rec)
+					continue
+				}
 				if err := writeRecords(cmd.OutOrStdout(), ro, taskRecordFields, rec, true); err != nil {
 					errs = append(errs, fmt.Errorf("%s: %w", id, err))
 				}
 				continue
 			}
-			format := viper.GetString("output.format")
 			if format == formatJSON || format == formatYAML {
 				// Resolve blockers so the structured view carries
 				// seq IDs, titles and met/unmet state rather than
 				// only the opaque IDs under meta.blocked_by.
 				refs := task.BlockedBy()
-				printTaskWithBlockers(
-					cmd, task, logs, format,
-					blockerSummariesToJSON(refs, resolveBlockedBySummaries(
-						ctx, s, res.Storage, refs,
-					)),
-				)
+				blockers := blockerSummariesToJSON(refs, resolveBlockedBySummaries(
+					ctx, s, res.Storage, refs,
+				))
+				if collect {
+					docBatch = append(docBatch, taskShowDoc(task, logs, blockers))
+					continue
+				}
+				printTaskWithBlockers(cmd, task, logs, format, blockers)
 				continue
 			}
 			if format == formatVtodo {
@@ -178,6 +193,18 @@ the full log history sorted by configured direction.`,
 				currentProjectID = proj.ProjectID
 			}
 			renderTaskRelations(cmd.OutOrStdout(), blockedBy, blocking, currentProjectID)
+		}
+
+		if len(recBatch) > 0 {
+			if err := writeRecords(cmd.OutOrStdout(), ro, taskRecordFields, recBatch, false); err != nil {
+				errs = append(errs, err)
+			}
+		}
+		if len(docBatch) > 0 {
+			format := viper.GetString("output.format")
+			if err := writeDoc(cmd.OutOrStdout(), recordOpts{format: format}, docBatch, nil); err != nil {
+				errs = append(errs, err)
+			}
 		}
 
 		if len(errs) > 0 {
