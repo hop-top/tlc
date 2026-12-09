@@ -2,12 +2,10 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 	"hop.top/tlc/internal/core"
 	"hop.top/tlc/internal/storage"
 	"hop.top/tlc/internal/uri"
@@ -335,17 +333,11 @@ func warnPendingMoves(ctx context.Context, cmd *cobra.Command) {
 
 func writeMoveRecords(cmd *cobra.Command, recs []moveRecord) error {
 	w := cmd.OutOrStdout()
-	switch viper.GetString("output.format") {
-	case formatJSON:
-		if recs == nil {
-			recs = []moveRecord{}
-		}
-		out, err := json.MarshalIndent(map[string]any{"moved": recs}, "", "  ")
-		if err != nil {
-			return fmt.Errorf("encode json: %w", err)
-		}
-		_, err = fmt.Fprintln(w, string(out))
-		return fmt.Errorf("write output: %w", err)
+	if recs == nil {
+		recs = []moveRecord{}
+	}
+	if done, err := writeDocument(cmd, map[string]any{"moved": recs}); done || err != nil {
+		return err
 	}
 	for _, r := range recs {
 		verb := "Moved"

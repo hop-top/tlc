@@ -64,11 +64,14 @@ func init() {
 // SQLite. Shared by `tlc task sync-projection` and the deprecated
 // `tlc tasks sync` alias.
 func runTasksSyncProjection(cmd *cobra.Command, _ []string) error {
+	out, err := newTaskResult(cmd)
+	if err != nil {
+		return err
+	}
 	cfg := filesystemConfigFromViper()
 	if !cfg.Enabled {
-		fmt.Fprintln(cmd.OutOrStdout(),
-			"filesystem projection is disabled; enable with storage.filesystem: true in config")
-		return nil
+		out.sayf("filesystem projection is disabled; enable with storage.filesystem: true in config\n")
+		return out.flush()
 	}
 
 	s, err := getStorage()
@@ -89,14 +92,16 @@ func runTasksSyncProjection(cmd *cobra.Command, _ []string) error {
 	baseDir := projectionBaseDir()
 
 	if tasksSyncDryRun {
-		fmt.Fprintf(cmd.OutOrStdout(), "would rebuild %s with %d task(s)\n",
-			baseDir, len(tasks))
-		fmt.Fprintf(cmd.OutOrStdout(), "group_by: %v\n", cfg.GroupBy)
-		fmt.Fprintf(cmd.OutOrStdout(), "sort_by:  %v\n", cfg.SortBy)
+		out.sayf("would rebuild %s with %d task(s)\n", baseDir, len(tasks))
+		out.sayf("group_by: %v\n", cfg.GroupBy)
+		out.sayf("sort_by:  %v\n", cfg.SortBy)
 		for _, t := range tasks {
-			fmt.Fprintf(cmd.OutOrStdout(), "  %s  %s  %s\n", t.ID, t.Status, t.Title)
+			if out.structured() {
+				out.preview(t, "project", "")
+			}
+			out.sayf("  %s  %s  %s\n", t.ID, t.Status, t.Title)
 		}
-		return nil
+		return out.flushPlan()
 	}
 
 	p := storage.NewFilesystemProjector(storage.FilesystemProjectorConfig{
@@ -109,9 +114,11 @@ func runTasksSyncProjection(cmd *cobra.Command, _ []string) error {
 		return fmt.Errorf("rebuild projection: %w", err)
 	}
 
-	fmt.Fprintf(cmd.OutOrStdout(), "rebuilt %s with %d task(s)\n",
-		baseDir, len(tasks))
-	return nil
+	for _, t := range tasks {
+		out.record(t)
+	}
+	out.sayf("rebuilt %s with %d task(s)\n", baseDir, len(tasks))
+	return out.flush()
 }
 
 // filesystemConfigFromViper reads filesystem projection config from viper.

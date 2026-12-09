@@ -121,6 +121,8 @@ tlc task claim   T-0046                              # todo → in_progress
 tlc task unclaim T-0046                              # in_progress → todo
 tlc task complete T-0046                             # in_progress → done
 tlc task complete T-0046 --no-verify                 # bypass state machine (NOT --force)
+tlc task claim T-0046 T-0047 --format json         # one array of task records, one per id changed
+tlc task complete T-0046 --dry-run --format json  # preview: kit plan, one effect per task
 tlc task update   T-0046 --status in_progress --note "reason"  # records on STATUS_CHANGED
 tlc task update   T-0046 --priority P0 --note "reason"         # records on UPDATED
 tlc task update   T-0046 --note "<sha> linkage"                # note alone; records on UPDATED

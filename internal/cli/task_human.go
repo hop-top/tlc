@@ -67,6 +67,10 @@ Examples:
 				note: taskApproveNote, by: taskApproveBy, force: taskApproveNoVerify,
 			})
 		}
+		out, err := newTaskResult(cmd)
+		if err != nil {
+			return err
+		}
 		wm := core.DefaultWorkflow()
 		by := approvalBy(taskApproveBy)
 		if err := core.DecideHumanTask(ctx, s, wm, task, core.HumanDecisionInput{
@@ -74,12 +78,12 @@ Examples:
 		}); err != nil {
 			return fmt.Errorf("approve %s: %w", formatTaskAlias(task), err)
 		}
-		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Approved %s (by %s)\n", formatTaskAlias(task), by)
+		out.donef(task, "Approved %s (by %s)\n", formatTaskAlias(task), by)
 
 		if err := core.CompleteSubjectIfDone(ctx, s, s, wm, by, task); err != nil {
 			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "warning: subject of %s: %v\n", formatTaskAlias(task), err)
 		}
-		return nil
+		return out.flush()
 	},
 }
 
@@ -128,14 +132,18 @@ Examples:
 				reason: taskRejectReason, by: taskRejectBy, force: taskRejectNoVerify,
 			})
 		}
+		out, err := newTaskResult(cmd)
+		if err != nil {
+			return err
+		}
 		by := approvalBy(taskRejectBy)
 		if err := core.DecideHumanTask(ctx, s, core.DefaultWorkflow(), task, core.HumanDecisionInput{
 			Decision: core.HumanRejected, By: by, Reason: taskRejectReason,
 		}); err != nil {
 			return fmt.Errorf("reject %s: %w", formatTaskAlias(task), err)
 		}
-		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Rejected %s (by %s): %s\n", formatTaskAlias(task), by, taskRejectReason)
-		return nil
+		out.donef(task, "Rejected %s (by %s): %s\n", formatTaskAlias(task), by, taskRejectReason)
+		return out.flush()
 	},
 }
 

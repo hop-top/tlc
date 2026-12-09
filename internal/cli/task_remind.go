@@ -26,6 +26,13 @@ into the configured display timezone (ui.timezone) before bucketing.`,
 		"kit/idempotent":  "yes",
 	},
 	RunE: func(cmd *cobra.Command, args []string) error {
+		ro, err := resolveRecordOpts(cmd, taskRecordFields)
+		if err != nil {
+			return err
+		}
+		if ro.format == formatCSV {
+			return usageErr(fmt.Errorf("--format csv is not supported by task remind; use json or yaml"))
+		}
 		s, err := getStorage()
 		if err != nil {
 			return err
@@ -104,6 +111,11 @@ into the configured display timezone (ui.timezone) before bucketing.`,
 
 		w := cmd.OutOrStdout()
 
+		if ro.structured() {
+			nudges := CollectAgeNudges(tasks)
+			return writeDoc(w, ro, newRemindDoc(overdue, dueToday, upcoming, nudges), nil)
+		}
+
 		if len(overdue) > 0 {
 			fmt.Fprintln(w, "OVERDUE:")
 			for _, t := range overdue {
@@ -180,4 +192,37 @@ func init() {
 		"Exit 1 if any tasks are overdue (scriptable)",
 	)
 	TaskCmd.AddCommand(TaskRemindCmd)
+}
+
+// remindDoc is the structured form of `task remind`: the same sections the
+// text view prints, each always present (empty array when none).
+type remindDoc struct {
+	Overdue  []taskRecord  `json:"overdue"`
+	DueToday []taskRecord  `json:"due_today"`
+	Upcoming []taskRecord  `json:"upcoming"`
+	Nudges   []remindNudge `json:"age_nudges"`
+}
+
+// remindNudge is one age-based nudge; idle is a Go duration string.
+type remindNudge struct {
+	TaskID string `json:"task_id"`
+	Status string `json:"status"`
+	Action string `json:"action"`
+	Idle   string `json:"idle"`
+}
+
+func newRemindDoc(overdue, dueToday, upcoming []*core.Task, nudges []*core.AgeNudge) remindDoc {
+	d := remindDoc{
+		Overdue:  taskRecords(overdue),
+		DueToday: taskRecords(dueToday),
+		Upcoming: taskRecords(upcoming),
+		Nudges:   make([]remindNudge, 0, len(nudges)),
+	}
+	for _, n := range nudges {
+		d.Nudges = append(d.Nudges, remindNudge{
+			TaskID: n.TaskID, Status: string(n.Status), Action: n.Action,
+			Idle: n.Age.Truncate(time.Hour).String(),
+		})
+	}
+	return d
 }

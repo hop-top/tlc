@@ -9,12 +9,10 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 	"hop.top/tlc/internal/config"
 	"hop.top/tlc/internal/core"
 	"hop.top/tlc/internal/storage"
@@ -96,9 +94,14 @@ considered. Use --dry-run to see the verdicts without writing.`,
 			return fmt.Errorf("task.priority_derivation: %w", err)
 		}
 		if deriver == nil {
-			_, _ = fmt.Fprintln(cmd.OutOrStdout(),
-				"No priority derivation rules configured "+
-					"(task.priority_derivation.rules); nothing to do.")
+			const none = "No priority derivation rules configured " +
+				"(task.priority_derivation.rules); nothing to do."
+			if done, err := writeDocument(cmd, derivationDoc{
+				DryRun: taskReprioritiseDryRun, Results: []derivationRow{}, Summary: none,
+			}); done || err != nil {
+				return err
+			}
+			_, _ = fmt.Fprintln(cmd.OutOrStdout(), none)
 			return nil
 		}
 
@@ -153,7 +156,7 @@ considered. Use --dry-run to see the verdicts without writing.`,
 		// produce byte-identical output regardless of the order storage
 		// returned rows in.
 		report.Sort()
-		return renderDerivationReport(cmd.OutOrStdout(), &report, taskReprioritiseDryRun)
+		return renderDerivationReport(cmd, &report, taskReprioritiseDryRun)
 	},
 }
 
@@ -211,30 +214,31 @@ type derivationRow struct {
 	RuleName string `json:"rule,omitempty"`
 }
 
+// derivationDoc is the structured form of the run's report.
+type derivationDoc struct {
+	DryRun  bool            `json:"dry_run"`
+	Results []derivationRow `json:"results"`
+	Summary string          `json:"summary"`
+}
+
 // renderDerivationReport writes the run's verdicts, honoring the
 // configured output format.
-func renderDerivationReport(w io.Writer, rep *core.DerivationReport, dryRun bool) error {
-	if viper.GetString("output.format") == "json" {
-		rows := make([]derivationRow, 0, len(rep.Results))
-		for _, r := range rep.Results {
-			rows = append(rows, derivationRow{
-				TaskID:   r.Label(),
-				Outcome:  r.Outcome.String(),
-				From:     string(r.From),
-				To:       string(r.To),
-				RuleName: r.RuleName,
-			})
-		}
-		enc := json.NewEncoder(w)
-		enc.SetIndent("", "  ")
-		if err := enc.Encode(map[string]any{
-			"dry_run": dryRun,
-			"results": rows,
-			"summary": rep.Summary(),
-		}); err != nil {
-			return fmt.Errorf("failed to encode derivation report: %w", err)
-		}
-		return nil
+func renderDerivationReport(cmd *cobra.Command, rep *core.DerivationReport, dryRun bool) error {
+	w := cmd.OutOrStdout()
+	rows := make([]derivationRow, 0, len(rep.Results))
+	for _, r := range rep.Results {
+		rows = append(rows, derivationRow{
+			TaskID:   r.Label(),
+			Outcome:  r.Outcome.String(),
+			From:     string(r.From),
+			To:       string(r.To),
+			RuleName: r.RuleName,
+		})
+	}
+	if done, err := writeDocument(cmd, derivationDoc{
+		DryRun: dryRun, Results: rows, Summary: rep.Summary(),
+	}); done || err != nil {
+		return err
 	}
 
 	for _, r := range rep.Results {

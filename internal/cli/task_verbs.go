@@ -158,6 +158,10 @@ func runMove(cmd *cobra.Command, args []string, s *storage.SQLiteStorage, mv mov
 	if by == "" {
 		by = core.GetCurrentUser()
 	}
+	out, err := newTaskResult(cmd)
+	if err != nil {
+		return err
+	}
 	var errs []string
 	for _, res := range resolved {
 		task := res.Task
@@ -194,10 +198,13 @@ func runMove(cmd *cobra.Command, args []string, s *storage.SQLiteStorage, mv mov
 			continue
 		}
 		if dryRunSkipsWrite(cmd) {
-			printTaskDryRun(cmd, task, mv.verb, fmt.Sprintf("%s → %s", prev, to))
+			out.preview(task, mv.verb, fmt.Sprintf("%s → %s", prev, to))
 			continue
 		}
-		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s task %s\n", mv.past, taskDisplayID(task))
+		out.donef(task, "%s task %s\n", mv.past, taskDisplayID(task))
+	}
+	if err := out.flush(); err != nil {
+		return err
 	}
 	if len(errs) > 0 {
 		return fmt.Errorf("some tasks failed:\n%s", strings.Join(errs, "\n"))
