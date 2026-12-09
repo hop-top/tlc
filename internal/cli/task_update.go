@@ -59,6 +59,10 @@ against the workflow state machine unless --force is set.`,
 		if cmd.Flags().Changed("title") && len(resolved) > 1 {
 			return fmt.Errorf("--title can only be set when updating a single task")
 		}
+		out, err := newTaskResult(cmd)
+		if err != nil {
+			return err
+		}
 
 		// --amend rewrites the most recent log entry in place rather
 		// than appending a new one. It is intentionally scoped to
@@ -85,10 +89,13 @@ against the workflow state machine unless --force is set.`,
 					continue
 				}
 				if dryRun {
-					printTaskDryRun(cmd, task, "amend the latest log of", "")
+					out.preview(task, "amend the latest log of", "")
 					continue
 				}
-				fmt.Printf("Amended latest log for %s\n", formatTaskAlias(task))
+				out.donef(task, "Amended latest log for %s\n", formatTaskAlias(task))
+			}
+			if err := out.flush(); err != nil {
+				return err
 			}
 			if len(amendErrs) > 0 {
 				return fmt.Errorf("some tasks failed:\n%s", strings.Join(amendErrs, "\n"))
@@ -182,7 +189,7 @@ against the workflow state machine unless --force is set.`,
 				// Nothing was persisted, so the push is skipped too: a
 				// mirror of an edit that did not happen is a write of
 				// its own, to someone else's system.
-				printTaskDryRun(cmd, task, "update", updateDryRunDetail(cmd))
+				out.preview(task, "update", updateDryRunDetail(cmd))
 				continue
 			}
 
@@ -193,11 +200,15 @@ against the workflow state machine unless --force is set.`,
 				if err := pushSyncedTask(ctx, task, res.Storage); err != nil {
 					_, _ = fmt.Fprintf(cmd.OutOrStderr(), "Warning: %v (local state saved; sync needs retry)\n", err)
 				}
+				out.record(task)
 			} else {
-				fmt.Printf("Updated task %s\n", formatTaskAlias(task))
+				out.donef(task, "Updated task %s\n", formatTaskAlias(task))
 			}
 		}
 
+		if err := out.flush(); err != nil {
+			return err
+		}
 		if len(errs) > 0 {
 			return fmt.Errorf("some tasks failed:\n%s", strings.Join(errs, "\n"))
 		}
@@ -211,7 +222,7 @@ against the workflow state machine unless --force is set.`,
 			}
 			return writeProjection()
 		}
-		fmt.Println("No changes specified; use --title, --description, --status, --assigned-to, or other flags to update")
+		out.sayf("No changes specified; use --title, --description, --status, --assigned-to, or other flags to update\n")
 		return nil
 	},
 }
@@ -274,6 +285,10 @@ before any row is removed.`,
 			"note": taskDeleteNote,
 		})
 
+		out, err := newTaskResult(cmd)
+		if err != nil {
+			return err
+		}
 		var errs []string
 		for _, res := range resolved {
 			task := res.Task
@@ -327,7 +342,7 @@ before any row is removed.`,
 			// remote delete, the audit note recorded against the task
 			// while the row still exists, and the row itself.
 			if dryRunSkipsWrite(cmd) {
-				printTaskDryRun(cmd, task, "delete", deleteDryRunDetail(task))
+				out.preview(task, "delete", deleteDryRunDetail(task))
 				continue
 			}
 
@@ -361,9 +376,12 @@ before any row is removed.`,
 				errs = append(errs, fmt.Sprintf("%s: failed to delete: %v", alias, err))
 				continue
 			}
-			fmt.Printf("Deleted task %s\n", alias)
+			out.donef(task, "Deleted task %s\n", alias)
 		}
 
+		if err := out.flush(); err != nil {
+			return err
+		}
 		if len(errs) > 0 {
 			return fmt.Errorf("some tasks failed:\n%s", strings.Join(errs, "\n"))
 		}

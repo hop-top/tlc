@@ -112,6 +112,10 @@ Examples:
 			}
 		}
 
+		out, err := newTaskResult(cmd)
+		if err != nil {
+			return err
+		}
 		var errs []string
 		for _, res := range resolved {
 			task := res.Task
@@ -135,11 +139,14 @@ Examples:
 				continue
 			}
 			if dryRunSkipsWrite(cmd) {
-				printTaskDryRun(cmd, task, "skip",
+				out.preview(task, "skip",
 					fmt.Sprintf("%s → %s", prevStatus, skippedStatus))
 				continue
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Cancelled task %s\n", taskDisplayID(task))
+			out.donef(task, "Cancelled task %s\n", taskDisplayID(task))
+		}
+		if err := out.flush(); err != nil {
+			return err
 		}
 		if len(errs) > 0 {
 			return fmt.Errorf("some tasks failed:\n%s", strings.Join(errs, "\n"))
@@ -210,6 +217,10 @@ Examples:
 
 		user := core.GetCurrentUser()
 		wm := core.DefaultWorkflow()
+		out, err := newTaskResult(cmd)
+		if err != nil {
+			return err
+		}
 		var errs []string
 		for _, res := range resolved {
 			task := res.Task
@@ -266,10 +277,13 @@ Examples:
 				continue
 			}
 			if dryRunSkipsWrite(cmd) {
-				printTaskDryRun(cmd, task, "block", blockDryRunDetail(prevReason, reason))
+				out.preview(task, "block", blockDryRunDetail(prevReason, reason))
 				continue
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Blocked task %s\n", taskDisplayID(task))
+			out.donef(task, "Blocked task %s\n", taskDisplayID(task))
+		}
+		if err := out.flush(); err != nil {
+			return err
 		}
 		if len(errs) > 0 {
 			return fmt.Errorf("some tasks failed:\n%s", strings.Join(errs, "\n"))
@@ -323,6 +337,10 @@ Examples:
 
 		user := core.GetCurrentUser()
 		wm := core.DefaultWorkflow()
+		out, err := newTaskResult(cmd)
+		if err != nil {
+			return err
+		}
 		var errs []string
 		for _, res := range resolved {
 			task := res.Task
@@ -379,10 +397,13 @@ Examples:
 				continue
 			}
 			if dryRunSkipsWrite(cmd) {
-				printTaskDryRun(cmd, task, "unblock", unblockDryRunDetail(prevReason))
+				out.preview(task, "unblock", unblockDryRunDetail(prevReason))
 				continue
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Unblocked task %s\n", taskDisplayID(task))
+			out.donef(task, "Unblocked task %s\n", taskDisplayID(task))
+		}
+		if err := out.flush(); err != nil {
+			return err
 		}
 		if len(errs) > 0 {
 			return fmt.Errorf("some tasks failed:\n%s", strings.Join(errs, "\n"))

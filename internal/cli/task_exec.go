@@ -196,6 +196,10 @@ func runTaskExec(cmd *cobra.Command, args []string) error {
 	if recipeFlagRecipe != "" {
 		return runTaskExecRecipe(ctx, cmd, s, task)
 	}
+	out, err := newTaskResult(cmd)
+	if err != nil {
+		return err
+	}
 
 	// 1) Resolve agent name + inline overrides from --agent, with
 	// fall-throughs to the task's assignee, then current user.
@@ -282,6 +286,10 @@ func runTaskExec(cmd *cobra.Command, args []string) error {
 	}
 
 	if taskExecDryRun {
+		if out.structured() {
+			out.preview(task, "execute", "agent "+resolvedAgent)
+			return out.flushPlan()
+		}
 		return printTaskExecDryRun(cmd, task, resolvedAgent, agentCfg, ac, local, imageOverride)
 	}
 
@@ -290,10 +298,22 @@ func runTaskExec(cmd *cobra.Command, args []string) error {
 	taskSvc := core.NewTaskService(s, s)
 	updater := core.NewStateUpdater(taskSvc, GetEventBus())
 
-	return execTaskAndUpdate(
-		ctx, cmd, taskExecParams(resolvedAgent, local), taskID, formatTaskAlias(task), ac,
+	display := formatTaskAlias(task)
+	result, err := execTaskAndUpdate(
+		ctx, taskExecParams(resolvedAgent, local), taskID, display, ac,
 		agentCfg, updater, taskExecNoState,
 	)
+	if err != nil {
+		return err
+	}
+	// The record is the task as the run left it, not as it was loaded.
+	if after, gerr := s.GetTask(ctx, taskID); gerr == nil && after != nil {
+		task = after
+	}
+	out.donef(task, "  %s: %s (%s)\n", display, result.Status, result.Summary)
+	err = out.flush()
+	_ = os.Stdout.Sync()
+	return err
 }
 
 func printTaskExecDryRun(
@@ -333,12 +353,11 @@ func printTaskExecDryRun(
 }
 
 // execTaskAndUpdate runs one task through the agent runtime, then
-// applies the task state transition and prints the outcome. ac is
+// applies the task state transition and returns the outcome. ac is
 // prebuilt so per-call --ctxt/--prompt are honored without a second
 // storage round-trip; taskDisplay is the alias surfaced to the user.
 func execTaskAndUpdate(
 	ctx context.Context,
-	cmd *cobra.Command,
 	p execParams,
 	taskID string,
 	taskDisplay string,
@@ -346,21 +365,17 @@ func execTaskAndUpdate(
 	cfg *core.AgentConfig,
 	updater *core.StateUpdater,
 	noState bool,
-) error {
+) (*core.AgentResult, error) {
 	result, err := execTaskWithAgent(ctx, p, taskID, ac, cfg, updater)
 	if err != nil {
-		return fmt.Errorf("agent execution failed for %s: %w", taskDisplay, err)
+		return nil, fmt.Errorf("agent execution failed for %s: %w", taskDisplay, err)
 	}
 	if err := updater.Update(ctx, result, "task", taskID, core.UpdateOpts{
 		NoStateUpdate: noState,
 	}); err != nil {
-		return fmt.Errorf("state update: %w", err)
+		return nil, fmt.Errorf("state update: %w", err)
 	}
-
-	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "  %s: %s (%s)\n",
-		taskDisplay, result.Status, result.Summary)
-	_ = os.Stdout.Sync()
-	return nil
+	return result, nil
 }
 
 // agentExecFunc is the exec-path entry the track dispatcher calls; tests

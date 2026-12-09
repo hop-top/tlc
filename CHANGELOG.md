@@ -49,6 +49,19 @@
   `warnings`. `--dry-run` with a structured format returns kit's plan
   document: an effect for the track row and one per file the scaffold
   would write (project-relative paths); nothing is scaffolded.
+- Task write verbs (`assign`, `claim`, `unclaim`, `unassign`, `block`,
+  `unblock`, `complete`, `reopen`, `cancel`, `submit`, `approve`,
+  `reject`, `delete`, `update`, `sync-projection`, `execute`) honour
+  `--format json|yaml|csv` and `--template`: one array of task records
+  (the `task list` fields), one element per task changed, whatever the
+  number of ids. `--dry-run` with json|yaml returns kit's plan with one
+  effect per task. Output goes through the command's writer. Default
+  text output is unchanged.
+- `task remind` with json|yaml prints one object with `overdue`,
+  `due_today`, `upcoming` (task records) and `age_nudges`, each always
+  present. `task stale` prints `[]` when nothing is stale. `task move`
+  and `task reprioritise` render yaml as well as json; `task move`
+  json no longer ends in an error after a successful write.
 
 ### Changed
 

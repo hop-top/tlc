@@ -34,6 +34,10 @@ Use --run-hooks to fire hook commands for each stale task and record StaleFiredA
 		defer func() { _ = s.Close() }()
 
 		format := viper.GetString("output.format")
+		ro, err := resolveRecordOpts(cmd, taskRecordFields)
+		if err != nil {
+			return err
+		}
 
 		// Scan unfinished work only — staleness is a statement about work
 		// that has not finished, so a DONE task cannot be stale.
@@ -81,7 +85,7 @@ Use --run-hooks to fire hook commands for each stale task and record StaleFiredA
 			}
 		}
 
-		if len(stale) == 0 {
+		if len(stale) == 0 && !ro.structured() {
 			_, _ = fmt.Fprintln(cmd.OutOrStdout(), "No stale tasks.")
 			return nil
 		}

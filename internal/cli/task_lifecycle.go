@@ -52,6 +52,10 @@ converges (assignee + status already set), so the operation is idempotent.`,
 			}
 		}
 
+		out, err := newTaskResult(cmd)
+		if err != nil {
+			return err
+		}
 		var errs []string
 		for _, res := range resolved {
 			task := res.Task
@@ -90,7 +94,7 @@ converges (assignee + status already set), so the operation is idempotent.`,
 			// — and stops short of the track auto-transition below,
 			// which is a second write and not the one being previewed.
 			if dryRunSkipsWrite(cmd) {
-				printTaskDryRun(cmd, task, "claim",
+				out.preview(task, "claim",
 					fmt.Sprintf("%s → %s, assign to @%s", prevStatus, activeStatus, user))
 				continue
 			}
@@ -104,7 +108,10 @@ converges (assignee + status already set), so the operation is idempotent.`,
 				}
 			}
 
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Claimed task %s\n", taskDisplayID(task))
+			out.donef(task, "Claimed task %s\n", taskDisplayID(task))
+		}
+		if err := out.flush(); err != nil {
+			return err
 		}
 		if len(errs) > 0 {
 			return fmt.Errorf("some tasks failed:\n%s", strings.Join(errs, "\n"))
@@ -156,6 +163,10 @@ Examples:
 			}
 		}
 
+		out, err := newTaskResult(cmd)
+		if err != nil {
+			return err
+		}
 		var errs []string
 		for _, res := range resolved {
 			task := res.Task
@@ -189,11 +200,14 @@ Examples:
 				continue
 			}
 			if dryRunSkipsWrite(cmd) {
-				printTaskDryRun(cmd, task, "unclaim",
+				out.preview(task, "unclaim",
 					fmt.Sprintf("%s → %s, unassign", prevStatus, initialStatus))
 				continue
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Unclaimed task %s\n", taskDisplayID(task))
+			out.donef(task, "Unclaimed task %s\n", taskDisplayID(task))
+		}
+		if err := out.flush(); err != nil {
+			return err
 		}
 		if len(errs) > 0 {
 			return fmt.Errorf("some tasks failed:\n%s", strings.Join(errs, "\n"))
@@ -239,6 +253,10 @@ state, so the operation is idempotent.`,
 		}
 
 		user := core.GetCurrentUser()
+		out, err := newTaskResult(cmd)
+		if err != nil {
+			return err
+		}
 		var errs []string
 		for _, res := range resolved {
 			task := res.Task
@@ -274,10 +292,13 @@ state, so the operation is idempotent.`,
 			}
 
 			if dryRunSkipsWrite(cmd) {
-				printTaskDryRun(cmd, task, "assign", assignDryRunDetail(prevAssignee, assignee))
+				out.preview(task, "assign", assignDryRunDetail(prevAssignee, assignee))
 				continue
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Assigned task %s to %s\n", taskDisplayID(task), assignee)
+			out.donef(task, "Assigned task %s to %s\n", taskDisplayID(task), assignee)
+		}
+		if err := out.flush(); err != nil {
+			return err
 		}
 		if len(errs) > 0 {
 			return fmt.Errorf("some tasks failed:\n%s", strings.Join(errs, "\n"))
@@ -323,6 +344,10 @@ task audit log. Re-running on an already-unassigned task converges.`,
 			}
 		}
 
+		out, err := newTaskResult(cmd)
+		if err != nil {
+			return err
+		}
 		var errs []string
 		for _, res := range resolved {
 			task := res.Task
@@ -358,10 +383,13 @@ task audit log. Re-running on an already-unassigned task converges.`,
 				continue
 			}
 			if dryRunSkipsWrite(cmd) {
-				printTaskDryRun(cmd, task, "unassign", unassignDryRunDetail(prevAssignee))
+				out.preview(task, "unassign", unassignDryRunDetail(prevAssignee))
 				continue
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Unassigned task %s\n", taskDisplayID(task))
+			out.donef(task, "Unassigned task %s\n", taskDisplayID(task))
+		}
+		if err := out.flush(); err != nil {
+			return err
 		}
 		if len(errs) > 0 {
 			return fmt.Errorf("some tasks failed:\n%s", strings.Join(errs, "\n"))
@@ -404,6 +432,10 @@ task converges (no transition fires).`,
 			}
 		}
 
+		out, err := newTaskResult(cmd)
+		if err != nil {
+			return err
+		}
 		var errs []string
 		for _, res := range resolved {
 			task := res.Task
@@ -438,11 +470,14 @@ task converges (no transition fires).`,
 				continue
 			}
 			if dryRunSkipsWrite(cmd) {
-				printTaskDryRun(cmd, task, "complete",
+				out.preview(task, "complete",
 					fmt.Sprintf("%s → %s", prevStatus, completedStatus))
 				continue
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Completed task %s\n", formatTaskAlias(task))
+			out.donef(task, "Completed task %s\n", formatTaskAlias(task))
+		}
+		if err := out.flush(); err != nil {
+			return err
 		}
 		if len(errs) > 0 {
 			return fmt.Errorf("some tasks failed:\n%s", strings.Join(errs, "\n"))
@@ -490,6 +525,10 @@ tasks instead.`,
 			}
 		}
 
+		out, err := newTaskResult(cmd)
+		if err != nil {
+			return err
+		}
 		var errs []string
 		for _, res := range resolved {
 			task := res.Task
@@ -531,11 +570,14 @@ tasks instead.`,
 				continue
 			}
 			if dryRunSkipsWrite(cmd) {
-				printTaskDryRun(cmd, task, "reopen",
+				out.preview(task, "reopen",
 					fmt.Sprintf("%s → %s", prevStatus, initialStatus))
 				continue
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Reopened task %s\n", taskDisplayID(task))
+			out.donef(task, "Reopened task %s\n", taskDisplayID(task))
+		}
+		if err := out.flush(); err != nil {
+			return err
 		}
 		if len(errs) > 0 {
 			return fmt.Errorf("some tasks failed:\n%s", strings.Join(errs, "\n"))
