@@ -36,15 +36,19 @@
 
 ### Fixed
 
-- `task create` (real and `--dry-run`) honours `--format json|yaml|csv`
-  and `--template`: one record with the fields of a `task list` row;
-  a preview omits `seq` and `display_id` and adds `"dry_run": true`.
-  Default text output is unchanged.
-- `track create` (real and `--dry-run`) honours `--format json|yaml|csv`
+- `task create` honours `--format json|yaml|csv` and `--template`: one
+  record with the fields of a `task list` row. `--dry-run` with a
+  structured format returns kit's plan document (`command`, `effects`,
+  `warnings`, `generated_at`): an effect for the task row, preceded by
+  one for a track the run would auto-create; nothing is written and no
+  `seq` is consumed. Default text output is unchanged.
+- `task create --dry-run --track <new>` no longer creates the track.
+- `track create` honours `--format json|yaml|csv`
   and `--template` the same way: one record with the fields of a
   `track list` row plus `scaffolded` (project-relative paths) and
-  `warnings`; a preview carries only the fields known before the write
-  and `"dry_run": true`, and scaffolds nothing.
+  `warnings`. `--dry-run` with a structured format returns kit's plan
+  document: an effect for the track row and one per file the scaffold
+  would write (project-relative paths); nothing is scaffolded.
 
 ### Changed
 

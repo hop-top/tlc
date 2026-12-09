@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -14,6 +15,7 @@ import (
 	kitcli "hop.top/kit/go/console/cli"
 	"hop.top/tlc/internal/config"
 	"hop.top/tlc/internal/core"
+	"hop.top/tlc/internal/storage"
 )
 
 var TaskCreateCmd = &cobra.Command{
@@ -123,7 +125,7 @@ Examples:
 		if ro.structured() {
 			structured = &ro
 		}
-		err = saveTask(cmd.OutOrStdout(), structured, taskID, title, taskDescription, status, taskAssignedTo, taskEffort, taskPriority, taskTags, taskReference, meta, staleTimeout, &sched, dryRun)
+		err = saveTask(cmd, cmd.OutOrStdout(), structured, taskID, title, taskDescription, status, taskAssignedTo, taskEffort, taskPriority, taskTags, taskReference, meta, staleTimeout, &sched, dryRun)
 		if err != nil {
 			return err
 		}
@@ -221,7 +223,7 @@ func createTaskInteractive(initialTitle string) error {
 
 	// Never a dry run: the caller refuses --dry-run before showing the
 	// form rather than prompting for a task it would discard.
-	err := saveTask(os.Stdout, nil, "", title, description, status, assignee, effort, prio, tags, "", meta, nil, nil, false)
+	err := saveTask(nil, os.Stdout, nil, "", title, description, status, assignee, effort, prio, tags, "", meta, nil, nil, false)
 	if err != nil {
 		return err
 	}
@@ -327,7 +329,7 @@ func vocabOptionLabel(name, label string) string {
 // A non-nil structured request renders the task as one record (json,
 // yaml, csv or a template) and nothing else on w: the human chatter
 // that accompanies a create is dropped or sent to stderr.
-func saveTask(w io.Writer, structured *recordOpts, id, title, description, status, assignedTo, effort, priority string, tags []string, reference string, meta map[string]interface{}, staleTimeout *time.Duration, sched *taskScheduling, dryRun bool) error {
+func saveTask(cmd *cobra.Command, w io.Writer, structured *recordOpts, id, title, description, status, assignedTo, effort, priority string, tags []string, reference string, meta map[string]interface{}, staleTimeout *time.Duration, sched *taskScheduling, dryRun bool) error {
 	description = unescapeMarkdown(description)
 	log.Debug("Saving task", "id", id, "title", title, "status", status)
 
@@ -464,12 +466,22 @@ func saveTask(w io.Writer, structured *recordOpts, id, title, description, statu
 
 	// Link to track if specified.
 	var parentTrackType string
+	var plannedTrack *core.Track
 	if taskTrack != "" {
-		resolved, trackErr := resolveOrCreateTrack(ctx, human, s, taskTrack)
+		var resolved string
+		var trackErr error
+		if dryRun {
+			resolved, plannedTrack, trackErr = planTrackLink(ctx, human, s, taskTrack)
+		} else {
+			resolved, trackErr = resolveOrCreateTrack(ctx, human, s, taskTrack)
+		}
 		if trackErr != nil {
 			return trackErr
 		}
 		task.TrackID = &resolved
+		if plannedTrack != nil {
+			parentTrackType = plannedTrack.Type
+		}
 		// Read parent track type for the stage gate so feature_freeze
 		// can permit fix/chore tasks under fix/chore tracks. Errors are
 		// non-fatal here — the gate falls back to treating an unknown
@@ -497,7 +509,7 @@ func saveTask(w io.Writer, structured *recordOpts, id, title, description, statu
 	// gap in the alias run with no task behind it.
 	if dryRun {
 		if structured != nil {
-			return writeTaskCreateRecord(w, *structured, task, true)
+			return renderCreatePlan(cmd, *structured, taskCreatePlan(task, plannedTrack))
 		}
 		printTaskCreateDryRun(w, task)
 		return nil
@@ -532,7 +544,7 @@ func saveTask(w io.Writer, structured *recordOpts, id, title, description, statu
 	}
 
 	if structured != nil {
-		return writeTaskCreateRecord(w, *structured, task, false)
+		return writeTaskCreateRecord(w, *structured, task)
 	}
 
 	// Display alias by default; verbose output adds the durable TypeID.
@@ -548,35 +560,50 @@ func saveTask(w io.Writer, structured *recordOpts, id, title, description, statu
 }
 
 // taskCreateRecord is a created task in structured output: the same
-// record `task list` emits per row, plus the preview marker.
+// record `task list` emits per row.
 type taskCreateRecord struct {
 	taskRecord
-	DryRun bool `json:"dry_run"`
 }
 
-// taskCreateDryRunFields is the record a preview can honestly carry:
-// seq and display_id are allocated by storage on insert, so a preview has
-// neither. id and reference are settled before the write and stay.
-var taskCreateDryRunFields = func() []string {
-	out := make([]string, 0, len(taskRecordFields)+1)
-	for _, f := range taskRecordFields {
-		if f != "seq" && f != "display_id" {
-			out = append(out, f)
+// writeTaskCreateRecord renders the created task as ONE record with
+// exactly the `task list` fields.
+func writeTaskCreateRecord(w io.Writer, ro recordOpts, task *core.Task) error {
+	rec := taskCreateRecord{taskRecord: taskRecords([]*core.Task{task})[0]}
+	return writeRecords(w, ro, taskRecordFields, rec, true)
+}
+
+// planTrackLink resolves the --track of a dry run. A track that does not
+// exist is returned as the one a real run would auto-create, validated
+// the way the real create validates it, and is not stored.
+func planTrackLink(ctx context.Context, w io.Writer, s *storage.SQLiteStorage, ref string) (string, *core.Track, error) {
+	resolved, err := resolveTrackID(ctx, s, ref)
+	if err == nil {
+		return resolved, nil, nil
+	}
+	if !errors.Is(err, ErrTrackNotFound) {
+		return "", nil, err
+	}
+	track, err := newAutoTrack(w, ref)
+	if err != nil {
+		return "", nil, err
+	}
+	return track.ID, track, nil
+}
+
+// taskCreatePlan is kit's plan for a create: the track the run would
+// auto-create, if any, then the task row.
+func taskCreatePlan(task *core.Task, planned *core.Track) kitcli.Plan {
+	var p kitcli.Plan
+	if planned != nil {
+		p.Effects = append(p.Effects, trackCreateEffect(planned))
+		if !taskNoPrompt {
+			p.Warnings = append(p.Warnings, fmt.Sprintf(
+				"track %q does not exist; the real run asks before creating it (--no-prompt skips the question)",
+				planned.ID))
 		}
 	}
-	return append(out, "dry_run")
-}()
-
-// writeTaskCreateRecord renders the created (or would-be) task as ONE
-// record. A real create carries exactly the `task list` fields; a
-// preview drops what does not exist yet and adds "dry_run": true.
-func writeTaskCreateRecord(w io.Writer, ro recordOpts, task *core.Task, dryRun bool) error {
-	rec := taskCreateRecord{taskRecord: taskRecords([]*core.Task{task})[0], DryRun: dryRun}
-	fields := taskRecordFields
-	if dryRun {
-		fields = taskCreateDryRunFields
-	}
-	return writeRecords(w, ro, fields, rec, true)
+	p.Effects = append(p.Effects, taskCreateEffect(task))
+	return p
 }
 
 // printTaskCreateDryRun reports the task a real create would have

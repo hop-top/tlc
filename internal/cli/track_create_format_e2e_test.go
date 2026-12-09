@@ -55,18 +55,50 @@ func TestTrackCreateStructuredFormats(t *testing.T) {
 			bin, home, env := statusVocabFixture(t, customStatusConfig)
 			out := runTLCStdout(t, bin, home, env,
 				"track", "create", "probe track", "--type", "fix", "--dry-run", "--format", format)
-			doc := decodeCreateDoc(t, format, out)
+			plan := decodePlan(t, format, out)
 
-			if doc["dry_run"] != true || doc["slug"] != "probe-track" {
-				t.Errorf("preview wrong:\n%s", out)
+			if plan.Command != "tlc track create" {
+				t.Errorf("command = %q, want tlc track create\n%s", plan.Command, out)
 			}
-			for _, k := range []string{"id", "seq", "display_id", "scaffolded"} {
-				if _, ok := doc[k]; ok {
-					t.Errorf("preview carries %q, which the write has not produced:\n%s", k, out)
+			if plan.GeneratedAt == "" {
+				t.Errorf("plan lacks generated_at:\n%s", out)
+			}
+			if len(plan.Effects) < 2 || plan.Effects[0].Target != "track:probe-track" || plan.Effects[0].Kind != "create" {
+				t.Fatalf("first effect must create the track row:\n%s", out)
+			}
+			var files []string
+			for _, e := range plan.Effects[1:] {
+				if !strings.HasPrefix(e.Target, "file:") {
+					t.Errorf("effect %+v is not a file", e)
+					continue
+				}
+				p := strings.TrimPrefix(e.Target, "file:")
+				if filepath.IsAbs(p) {
+					t.Errorf("file target %q is absolute", p)
+				}
+				files = append(files, p)
+			}
+			for _, want := range []string{"metadata.json", "plan.md", "tracks.md"} {
+				found := false
+				for _, f := range files {
+					found = found || strings.HasSuffix(f, want)
+				}
+				if !found {
+					t.Errorf("no scaffold effect for %s: %v", want, files)
 				}
 			}
-			if _, err := os.Stat(filepath.Join(home, "tracks")); err == nil {
-				t.Errorf("dry run created a tracks directory")
+			raw := decodeCreateDoc(t, format, out)
+			for _, k := range []string{"dry_run", "slug", "title", "id", "seq", "display_id", "scaffolded"} {
+				if _, ok := raw[k]; ok {
+					t.Errorf("plan carries entity key %q:\n%s", k, out)
+				}
+			}
+
+			// Nothing was scaffolded: none of the planned files exists.
+			for _, f := range files {
+				if _, err := os.Stat(filepath.Join(home, f)); err == nil {
+					t.Errorf("dry run wrote %s", f)
+				}
 			}
 			listed := runTLCStdout(t, bin, home, env, "track", "list", "--format", "json")
 			if strings.Contains(listed, "probe-track") {

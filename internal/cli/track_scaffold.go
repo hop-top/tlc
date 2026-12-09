@@ -269,17 +269,23 @@ func (c *scaffoldCollector) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// trackScaffoldPaths lists the files a scaffold of track writes, relative
+// to the config dir.
+func trackScaffoldPaths(track *core.Track) []string {
+	name := trackScaffoldDirName(track)
+	return []string{
+		filepath.Join(tracksDir(), name, "metadata.json"),
+		filepath.Join(tracksDir(), name, "plan.md"),
+		filepath.Join(tracksDir(), "tracks.md"),
+	}
+}
+
 // scaffoldedFiles lists the scaffold files that exist for track, relative
 // to the working directory (the project root) like the human listing.
 func scaffoldedFiles(track *core.Track, configDir string) []string {
 	rel := configDirRelResolved(configDir)
-	name := trackScaffoldDirName(track)
 	var out []string
-	for _, f := range []string{
-		filepath.Join(tracksDir(), name, "metadata.json"),
-		filepath.Join(tracksDir(), name, "plan.md"),
-		filepath.Join(tracksDir(), "tracks.md"),
-	} {
+	for _, f := range trackScaffoldPaths(track) {
 		if _, err := os.Stat(filepath.Join(configDir, f)); err == nil {
 			out = append(out, filepath.Join(rel, f))
 		}
