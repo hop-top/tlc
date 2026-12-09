@@ -25,7 +25,7 @@ blocking what at a glance.
 2. **Given** task T-B blocked by T-A, **When** I run `tlc task graph`,
    **Then** T-A appears at the top level and T-B is indented beneath it.
 
-3. **Given** `tlc task graph --format dot`, **When** I run the command,
+3. **Given** `tlc task graph --style dot`, **When** I run the command,
    **Then** output starts with `digraph` and contains directed edges as `"T-A" -> "T-B"`.
 
 4. **Given** tasks with mixed statuses, **When** I run `tlc task graph --status TODO`,

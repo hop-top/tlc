@@ -7,16 +7,22 @@ import (
 	"github.com/spf13/cobra"
 
 	"hop.top/kit/go/ai/toolspec"
+	"hop.top/kit/go/console/output"
 	"hop.top/tlc/internal/core"
 )
 
-var helpLLMFormat string
+var helpLLMDialect string
+
+var helpLLMDialects = []string{"json", "mcp", "openai", "anthropic"}
 
 var helpLLMCmd = &cobra.Command{
 	Use:   "schema",
 	Short: "Output LLM/agent tool definition for TLC",
 	Long: `Output the tool definition that AI agents and LLMs can use to interact with TLC.
 This command outputs a JSON schema that describes how to call TLC commands programmatically.
+
+--dialect selects the schema flavor (json, mcp, openai, anthropic). Global
+--format json|yaml prints the selected dialect as that document type.
 
 Replaces the former "help llm" subcommand.`,
 	Annotations: map[string]string{
@@ -25,24 +31,31 @@ Replaces the former "help llm" subcommand.`,
 		"kit/top-level-verb": "true",
 	},
 	RunE: func(cmd *cobra.Command, _ []string) error {
+		format := globalFormat()
+		if err := checkGlobalFormat(format, "dialect", helpLLMDialects, helpLLMDialects[0]); err != nil {
+			return err
+		}
 		spec := buildToolSpec()
-		output := renderToolSpec(spec, helpLLMFormat)
-		if output == nil {
-			return fmt.Errorf(
-				"unknown format: %s (supported: json, mcp, openai, anthropic)",
-				helpLLMFormat,
-			)
+		doc := renderToolSpec(spec, helpLLMDialect)
+		if doc == nil {
+			return usageErr(fmt.Errorf(
+				"unknown --dialect %q (supported: json, mcp, openai, anthropic)",
+				helpLLMDialect,
+			))
+		}
+		if isStructuredFormat(format) {
+			return output.Render(cmd.OutOrStdout(), format, doc)
 		}
 		enc := json.NewEncoder(cmd.OutOrStdout())
 		enc.SetIndent("", "  ")
-		return enc.Encode(output)
+		return enc.Encode(doc)
 	},
 }
 
 func init() {
 	helpLLMCmd.Flags().StringVar(
-		&helpLLMFormat, "format", "json",
-		"Output format (json, mcp, openai, anthropic)",
+		&helpLLMDialect, "dialect", "json",
+		"Schema dialect (json, mcp, openai, anthropic)",
 	)
 	RootCmd.AddCommand(helpLLMCmd)
 }

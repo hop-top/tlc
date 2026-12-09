@@ -141,10 +141,14 @@ func TestTrackGraph_JSONFormat(t *testing.T) {
 		buf := new(bytes.Buffer)
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
-		cmd.SetArgs([]string{"track", "graph", "dep-track", "--format", "json"})
+		// The in-process root cannot re-bind the global flag across tests;
+		// the real --format/-f flag is covered by the subprocess tests.
+		viper.Set("output.format", formatJSON)
+		t.Cleanup(func() { viper.Set("output.format", "") })
+		cmd.SetArgs([]string{"track", "graph", "dep-track"})
 
 		if err := cmd.Execute(); err != nil {
-			t.Fatalf("track graph --format json failed: %v", err)
+			t.Fatalf("track graph json failed: %v", err)
 		}
 
 		out := buf.String()
@@ -329,10 +333,10 @@ func TestTrackGraph_MermaidFormat(t *testing.T) {
 		buf := new(bytes.Buffer)
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
-		cmd.SetArgs([]string{"track", "graph", "dep-track", "--format", "mermaid"})
+		cmd.SetArgs([]string{"track", "graph", "dep-track", "--style", "mermaid"})
 
 		if err := cmd.Execute(); err != nil {
-			t.Fatalf("track graph --format mermaid failed: %v", err)
+			t.Fatalf("track graph --style mermaid failed: %v", err)
 		}
 
 		out := buf.String()
