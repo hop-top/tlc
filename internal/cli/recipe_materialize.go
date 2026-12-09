@@ -178,13 +178,13 @@ func blockSubjectOnRunLeaves(ctx context.Context, s *storage.SQLiteStorage, subj
 
 // materializeView is the structured form of a materialization.
 type materializeView struct {
-	core.MaterializeResult
-	Recipe  string `json:"recipe" yaml:"recipe"`
-	Version string `json:"version" yaml:"version"`
-	TrackID string `json:"track_id,omitempty" yaml:"track_id,omitempty"`
-	Track   string `json:"track,omitempty" yaml:"track,omitempty"`
-	Subject string `json:"subject,omitempty" yaml:"subject,omitempty"`
-	DryRun  bool   `json:"dry_run,omitempty" yaml:"dry_run,omitempty"`
+	core.MaterializeResult `yaml:",inline"`
+	Recipe                 string `json:"recipe" yaml:"recipe"`
+	Version                string `json:"version" yaml:"version"`
+	TrackID                string `json:"track_id,omitempty" yaml:"track_id,omitempty"`
+	Track                  string `json:"track,omitempty" yaml:"track,omitempty"`
+	Subject                string `json:"subject,omitempty" yaml:"subject,omitempty"`
+	DryRun                 bool   `json:"dry_run,omitempty" yaml:"dry_run,omitempty"`
 }
 
 // materializeReport is what the summary says about where a plan went.

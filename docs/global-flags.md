@@ -109,7 +109,8 @@ run_id step_id step_ordinal`
 `blocked_by` entries: `{ref, id, title, status, met, missing?}`.
 `stale_timeout` is a Go duration string (`6h0m0s`). Default JSON for
 `task show` stays `{"task": <record>, "logs": [...]}`; with `--json`,
-`--jq`, `--template` or csv it is the bare record.
+`--jq`, `--template` or csv it is the bare record. With several ids the
+structured output is one array of those records, one document.
 
 ### Track fields
 

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 	"hop.top/tlc/internal/core"
 	"hop.top/tlc/internal/uri"
 )
@@ -259,7 +260,7 @@ func runTagFilter(cmd *cobra.Command, args []string) error {
 		tasks = filterTasksByTagGroups(all, groups)
 	}
 
-	return formatTasks(cmd, tasks, "", false)
+	return formatTasks(cmd, tasks, viper.GetString("output.format"), false)
 }
 
 // filterTasksByTagGroups returns tasks satisfying all OR-groups (AND of ORs).

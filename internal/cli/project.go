@@ -55,6 +55,10 @@ var ProjectExportCmd = &cobra.Command{
 			return fmt.Errorf("failed to list tasks: %w", err)
 		}
 
+		if tasks == nil {
+			tasks = []*core.Task{}
+		}
+
 		// Collect logs for each task.
 		var allLogs []*core.LogEntry
 		for _, t := range tasks {
@@ -221,11 +225,11 @@ var ProjectListCmd = &cobra.Command{
 // kit/output reads `table:""` tags to derive headers; json tags are
 // reused for JSON/YAML output upstream.
 type projectRow struct {
-	ID       string `table:"ID,id"        json:"project_id"`
-	Label    string `table:"Label"     json:"label,omitempty"`
-	DBPath   string `table:"DB Path"   json:"db_path"`
-	SpaceURI string `table:"Space URI" json:"space_uri,omitempty"`
-	Status   string `table:"Status"    json:"status"`
+	ID       string `table:"ID,id"        json:"project_id" yaml:"project_id"`
+	Label    string `table:"Label"     json:"label,omitempty" yaml:"label,omitempty"`
+	DBPath   string `table:"DB Path"   json:"db_path" yaml:"db_path"`
+	SpaceURI string `table:"Space URI" json:"space_uri,omitempty" yaml:"space_uri,omitempty"`
+	Status   string `table:"Status"    json:"status" yaml:"status"`
 }
 
 func renderProjectTable(cmd *cobra.Command, projects []core.RegisteredProject) {

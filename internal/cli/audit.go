@@ -154,7 +154,7 @@ outside one it spans all projects. Steps are omitted — use
 		out := cmd.OutOrStdout()
 		switch format {
 		case formatJSON, formatYAML:
-			_ = output.Render(out, format, runs) //nolint:errcheck // best-effort output
+			_ = output.Render(out, format, normalizeEmptySlices(runs)) //nolint:errcheck // best-effort output
 		default:
 			renderAuditRunTable(out, runs)
 		}

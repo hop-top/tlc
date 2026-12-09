@@ -36,6 +36,15 @@
 
 ### Fixed
 
+- `task show A B` with `--format json|yaml|csv` (or `--json`, `--jq`,
+  `--template`) emits one document, an array of the single-id records;
+  a single id keeps its object.
+- `audit list` and `project export` print `[]` instead of `null` when
+  empty; `workspace list` prints `spaces: []` for a workspace with none.
+- `project list`, `workspace list` and `recipe materialize` yaml keys
+  match their json keys (`project_id`, `db_path`, ...); `recipe
+  materialize` yaml no longer nests the result under one key.
+- `tag <tag...>` honours `--format` like `task list`.
 - `task create` honours `--format json|yaml|csv` and `--template`: one
   record with the fields of a `task list` row. `--dry-run` with a
   structured format returns kit's plan document (`command`, `effects`,

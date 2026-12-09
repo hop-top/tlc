@@ -580,6 +580,17 @@ func collectVtodoRuns(tasks []*core.Task) []*core.RecipeRun {
 	return out
 }
 
+// taskShowDoc is one task's structured `task show` record.
+func taskShowDoc(task *core.Task, logs []*core.LogEntry, blockers []blockerJSON) map[string]any {
+	if logs == nil {
+		logs = []*core.LogEntry{}
+	}
+	return map[string]any{
+		"task": newTaskRecord(task, blockers),
+		"logs": logs,
+	}
+}
+
 // printTaskWithBlockers renders a task, adding a resolved "blocked_by"
 // array to the structured views. Every pre-existing key is preserved —
 // blockers are an additive field, not a restructuring.
@@ -593,13 +604,7 @@ func printTaskWithBlockers(
 	out := cmd.OutOrStdout()
 	switch format {
 	case formatJSON, formatYAML:
-		if logs == nil {
-			logs = []*core.LogEntry{}
-		}
-		doc := map[string]interface{}{
-			"task": newTaskRecord(task, blockers),
-			"logs": logs,
-		}
+		doc := taskShowDoc(task, logs, blockers)
 		_ = writeDoc(out, recordOpts{format: format}, doc, nil) //nolint:errcheck // best-effort output
 	default:
 		renderTaskDetail(out, task, logs)

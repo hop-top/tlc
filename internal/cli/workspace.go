@@ -40,17 +40,17 @@ for machine-readable output.`,
 
 // workspaceListData is the JSON-serializable representation of the output.
 type workspaceListData struct {
-	Name    string          `json:"name"`
-	WsmID   string          `json:"wsm_id,omitempty"`
-	Default bool            `json:"default"`
-	Spaces  []spaceListData `json:"spaces"`
+	Name    string          `json:"name" yaml:"name"`
+	WsmID   string          `json:"wsm_id,omitempty" yaml:"wsm_id,omitempty"`
+	Default bool            `json:"default" yaml:"default"`
+	Spaces  []spaceListData `json:"spaces" yaml:"spaces"`
 }
 
 type spaceListData struct {
-	URI      string                   `json:"uri"`
-	Label    string                   `json:"label,omitempty"`
-	Adapter  string                   `json:"adapter,omitempty"`
-	Projects []core.RegisteredProject `json:"projects"`
+	URI      string                   `json:"uri" yaml:"uri"`
+	Label    string                   `json:"label,omitempty" yaml:"label,omitempty"`
+	Adapter  string                   `json:"adapter,omitempty" yaml:"adapter,omitempty"`
+	Projects []core.RegisteredProject `json:"projects" yaml:"projects"`
 }
 
 func runWorkspaceList(cmd *cobra.Command, _ []string) error {
@@ -81,6 +81,7 @@ func runWorkspaceList(cmd *cobra.Command, _ []string) error {
 			Name:    ws.Name,
 			WsmID:   ws.WsmID,
 			Default: ws.Default,
+			Spaces:  []spaceListData{},
 		}
 
 		for _, sp := range ws.Spaces {
