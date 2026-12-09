@@ -21,7 +21,10 @@ func renderCreatePlan(cmd *cobra.Command, ro recordOpts, p kitcli.Plan) error {
 			_ = f.Value.Set(ro.format) //nolint:errcheck // json and yaml are always accepted
 		}
 	}
-	return kitcli.RenderPlan(cmd, p)
+	if err := kitcli.RenderPlan(cmd, p); err != nil {
+		return fmt.Errorf("render plan: %w", err)
+	}
+	return nil
 }
 
 // kv appends " key=value" to b when value is set.
@@ -72,8 +75,9 @@ func trackCreateEffect(track *core.Track) kitcli.Effect {
 // plan.md is left alone when it exists, so it is planned only when new.
 func trackScaffoldEffects(track *core.Track, configDir string) []kitcli.Effect {
 	rel := configDirRelResolved(configDir)
-	var out []kitcli.Effect
-	for _, f := range trackScaffoldPaths(track) {
+	paths := trackScaffoldPaths(track)
+	out := make([]kitcli.Effect, 0, len(paths))
+	for _, f := range paths {
 		_, err := os.Stat(filepath.Join(configDir, f))
 		exists := err == nil
 		kind := "create"
