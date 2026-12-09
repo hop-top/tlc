@@ -436,7 +436,7 @@ func resetTaskFlags() {
 	taskUpdateTrack = ""
 
 	taskDeleteYes = false
-	taskGraphFormat = ""
+	taskGraphStyle = ""
 	taskClaimNote = ""
 	taskUnclaimNote = ""
 	taskAssignNote = ""

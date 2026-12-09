@@ -149,9 +149,9 @@ func TestTaskGraph_E2E_DotFormat(t *testing.T) {
 	cmd.AddCommand(TaskCmd)
 	buf := new(bytes.Buffer)
 	cmd.SetOut(buf)
-	cmd.SetArgs([]string{"task", "graph", "--status", "TODO", "--format", "dot"})
+	cmd.SetArgs([]string{"task", "graph", "--status", "TODO", "--style", "dot"})
 	if err := cmd.Execute(); err != nil {
-		t.Fatalf("task graph --format dot: %v", err)
+		t.Fatalf("task graph --style dot: %v", err)
 	}
 
 	out := buf.String()

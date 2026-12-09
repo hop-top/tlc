@@ -9,10 +9,13 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"hop.top/kit/go/console/output"
 	"hop.top/tlc/internal/core"
 )
 
-var taskGraphFormat string
+var taskGraphStyle string
+
+var taskGraphStyles = []string{"ascii", "dot"}
 
 // TaskGraphCmd renders a dependency graph of tasks filtered by blocker relationships.
 var TaskGraphCmd = &cobra.Command{
@@ -22,15 +25,35 @@ var TaskGraphCmd = &cobra.Command{
 
 Supports the same filters as 'task list': --status, --assigned-to, --tag, --priority, --blocked-by.
 
-Output formats:
+Rendering (--style):
   ascii   Text-based ASCII tree (default)
-  dot     GraphViz DOT language (pipe to 'dot -Tsvg' or 'dot -Tpng')`,
+  dot     GraphViz DOT language (pipe to 'dot -Tsvg' or 'dot -Tpng')
+
+Global --format json|yaml prints a structured document instead: nodes
+(id, title, status) and edges (from blocker, to blocked task).`,
 	Annotations: map[string]string{
 		"kit/side-effect": "read",
 		"kit/idempotent":  "yes",
 	},
 	RunE: func(cmd *cobra.Command, args []string) error {
 		ctx := context.Background()
+		format := globalFormat()
+		if err := checkGlobalFormat(format, "style", taskGraphStyles); err != nil {
+			return err
+		}
+		if err := rejectStyleWithStructured(cmd, "style", format); err != nil {
+			return err
+		}
+		style := taskGraphStyle
+		if style == "" {
+			style = viper.GetString("graph.style")
+		}
+		if style == "" {
+			style = "ascii"
+		}
+		if style != "ascii" && style != "dot" {
+			return usageErr(fmt.Errorf("unknown --style %q (ascii, dot)", style))
+		}
 		if err := validateTaskListSort(); err != nil {
 			return err
 		}
@@ -114,21 +137,17 @@ Output formats:
 			tasks = filtered
 		}
 
+		out := cmd.OutOrStdout()
+		if isStructuredFormat(format) {
+			return output.Render(out, format, buildGraphDoc(tasks))
+		}
+
 		if len(tasks) == 0 {
 			_, _ = fmt.Fprintln(cmd.OutOrStdout(), "No tasks found.")
 			return nil
 		}
 
-		format := taskGraphFormat
-		if format == "" {
-			format = viper.GetString("graph.format")
-		}
-		if format == "" {
-			format = "ascii"
-		}
-
-		out := cmd.OutOrStdout()
-		switch format {
+		switch style {
 		case "dot":
 			renderDOT(out, tasks)
 		default:
@@ -136,6 +155,46 @@ Output formats:
 		}
 		return nil
 	},
+}
+
+// graphNode and graphEdge are the structured (--format json|yaml) form of
+// the dependency graph. An edge runs from the blocker to the blocked task,
+// the same direction as the DOT output.
+type graphNode struct {
+	ID     string `json:"id" yaml:"id"`
+	Title  string `json:"title" yaml:"title"`
+	Status string `json:"status" yaml:"status"`
+}
+
+type graphEdge struct {
+	From string `json:"from" yaml:"from"`
+	To   string `json:"to" yaml:"to"`
+}
+
+type graphDoc struct {
+	Nodes []graphNode `json:"nodes" yaml:"nodes"`
+	Edges []graphEdge `json:"edges" yaml:"edges"`
+}
+
+// buildGraphDoc returns the structured graph, nodes and edges sorted by id.
+func buildGraphDoc(tasks []*core.Task) graphDoc {
+	g := buildGraph(tasks)
+	ids := make([]string, 0, len(g.nodes))
+	for id := range g.nodes {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	doc := graphDoc{Nodes: []graphNode{}, Edges: []graphEdge{}}
+	for _, id := range ids {
+		t := g.nodes[id]
+		doc.Nodes = append(doc.Nodes, graphNode{ID: id, Title: t.Title, Status: string(t.Status)})
+	}
+	for _, id := range ids {
+		for _, dep := range sortedStrings(g.blockedBy[id]) {
+			doc.Edges = append(doc.Edges, graphEdge{From: dep, To: id})
+		}
+	}
+	return doc
 }
 
 // taskGraph holds the adjacency data for rendering.
@@ -363,5 +422,5 @@ func init() {
 	TaskGraphCmd.Flags().BoolVar(&taskListBlocked, "blocked", false, "Show only blocked tasks")
 	TaskGraphCmd.Flags().StringSliceVar(&taskListPriority, "priority", []string{}, "Filter by priority")
 	TaskGraphCmd.Flags().StringSliceVar(&taskListBlockedBy, "blocked-by", []string{}, "Show only tasks blocked by the given task IDs")
-	TaskGraphCmd.Flags().StringVar(&taskGraphFormat, "format", "", "Output format: ascii (default), dot")
+	TaskGraphCmd.Flags().StringVar(&taskGraphStyle, "style", "", "Text rendering: ascii (default), dot")
 }

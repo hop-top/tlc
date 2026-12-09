@@ -173,10 +173,10 @@ func TestTaskGraph_DOTFormat(t *testing.T) {
 	buf := new(bytes.Buffer)
 	cmd.SetOut(buf)
 	cmd.SetErr(buf)
-	cmd.SetArgs([]string{"task", "graph", "--status", "TODO,IN_PROGRESS,DONE", "--format", "dot"})
+	cmd.SetArgs([]string{"task", "graph", "--status", "TODO,IN_PROGRESS,DONE", "--style", "dot"})
 
 	if err := cmd.Execute(); err != nil {
-		t.Fatalf("task graph --format dot failed: %v", err)
+		t.Fatalf("task graph --style dot failed: %v", err)
 	}
 
 	out := buf.String()

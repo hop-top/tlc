@@ -209,13 +209,15 @@ Output the tool definition that AI agents use to interact with TLC.
 
 ```bash
 tlc schema                        # default JSON output
-tlc schema --format json          # explicit JSON
-tlc schema --format mcp           # MCP tool definition
-tlc schema --format openai        # OpenAI function-calling schema
-tlc schema --format anthropic     # Anthropic tool-use schema
+tlc schema --dialect json          # explicit JSON
+tlc schema --dialect mcp           # MCP tool definition
+tlc schema --dialect openai        # OpenAI function-calling schema
+tlc schema --dialect anthropic     # Anthropic tool-use schema
 ```
 
-Supported formats: `json` · `mcp` · `openai` · `anthropic`
+Supported dialects: `json` · `mcp` · `openai` · `anthropic`
+
+Add global `--format yaml` to print the selected dialect as YAML.
 
 ### `tlc recipe test` — Deterministic Recipe Testing
 

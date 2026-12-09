@@ -1,0 +1,11 @@
+digraph tasks {
+  rankdir=LR;
+  node [shape=box, style=filled, fontname="monospace"];
+  "T-0001" [label="T-0001\\nFoundation task\\n[done]", fillcolor="#a8e6a3"];
+  "T-0002" [label="T-0002\\nMiddle task\\n[in_progress]", fillcolor="#aee4f8"];
+  "T-0003" [label="T-0003\\nLeaf task\\n[todo]", fillcolor="#ffffff"];
+  "T-0004" [label="T-0004\\nStandalone task\\n[todo]", fillcolor="#ffffff"];
+
+  "T-0001" -> "T-0002";
+  "T-0002" -> "T-0003";
+}

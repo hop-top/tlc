@@ -5,16 +5,17 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 	"hop.top/kit/go/console/output"
 	"hop.top/tlc/internal/core"
 )
 
 var (
-	trackGraphFormat       string
+	trackGraphStyle        string
 	trackGraphBatchesOnly  bool
 	trackGraphCriticalPath bool
 )
+
+var trackGraphStyles = []string{"ascii", "mermaid"}
 
 var trackGraphCmd = &cobra.Command{
 	Use:   "graph <id>",
@@ -22,8 +23,9 @@ var trackGraphCmd = &cobra.Command{
 	Long: `Render the dependency graph and computed execution strategy for a
 track's linked tasks.
 
-Supports table (with tree + batch summary), json, yaml, and mermaid
-output formats. Use --batches-only to suppress the dependency tree,
+Default output is a text tree plus batch summary; --style mermaid prints
+a Mermaid flowchart instead. Global --format json|yaml prints the
+strategy as a structured document. Use --batches-only to suppress the dependency tree,
 --critical-path to highlight the critical path.`,
 	Annotations: map[string]string{
 		"kit/side-effect": "read",
@@ -35,6 +37,17 @@ output formats. Use --batches-only to suppress the dependency tree,
 
 func runTrackGraph(cmd *cobra.Command, args []string) error {
 	ctx := context.Background()
+
+	format := globalFormat()
+	if err := checkGlobalFormat(format, "style", trackGraphStyles); err != nil {
+		return err
+	}
+	if err := rejectStyleWithStructured(cmd, "style", format); err != nil {
+		return err
+	}
+	if trackGraphStyle != "" && trackGraphStyle != "ascii" && trackGraphStyle != "mermaid" {
+		return usageErr(fmt.Errorf("unknown --style %q (ascii, mermaid)", trackGraphStyle))
+	}
 
 	s, err := getStorage()
 	if err != nil {
@@ -86,21 +99,13 @@ func runTrackGraph(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	// Resolve format: flag > viper > "table".
-	format := trackGraphFormat
-	if format == "" {
-		format = viper.GetString("output.format")
-	}
-	if format == "" {
-		format = "table"
-	}
-
 	w := cmd.OutOrStdout()
 
-	switch format {
-	case formatJSON, formatYAML:
+	if isStructuredFormat(format) {
 		return output.Render(w, format, strategy) //nolint:wrapcheck // pass-through helper; kit's typed errors surface verbatim
+	}
 
+	switch trackGraphStyle {
 	case "mermaid":
 		_, _ = fmt.Fprint(w, core.RenderMermaid(strategy, tasks))
 		return nil
@@ -131,8 +136,8 @@ func runTrackGraph(cmd *cobra.Command, args []string) error {
 
 func init() {
 	trackGraphCmd.Flags().StringVar(
-		&trackGraphFormat, "format", "",
-		"Output format: table, json, yaml, mermaid (default: table)",
+		&trackGraphStyle, "style", "",
+		"Text rendering: ascii (default), mermaid",
 	)
 	trackGraphCmd.Flags().BoolVar(
 		&trackGraphBatchesOnly, "batches-only", false,
@@ -148,7 +153,7 @@ func init() {
 
 // resetTrackGraphFlags clears track graph flag state between tests.
 func resetTrackGraphFlags() {
-	trackGraphFormat = ""
+	trackGraphStyle = ""
 	trackGraphBatchesOnly = false
 	trackGraphCriticalPath = false
 }

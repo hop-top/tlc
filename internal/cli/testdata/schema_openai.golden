@@ -1,0 +1,67 @@
+{
+  "function": {
+    "description": "Create, list, or update tasks in the TLC (Task Line CLI) system for internal planning and tracking.",
+    "name": "manage_tlc_task",
+    "parameters": {
+      "properties": {
+        "action": {
+          "description": "The action to perform on tasks.",
+          "enum": [
+            "create",
+            "list",
+            "update",
+            "show",
+            "claim",
+            "unclaim"
+          ],
+          "type": "string"
+        },
+        "assigned_to": {
+          "description": "The username of the assignee (e.g., 'engineer-1').",
+          "type": "string"
+        },
+        "description": {
+          "description": "A detailed description of the task.",
+          "type": "string"
+        },
+        "reference": {
+          "description": "A reference pointer (URL, file path, or documentation reference).",
+          "type": "string"
+        },
+        "status": {
+          "description": "The status of the task.",
+          "enum": [
+            "backlog",
+            "todo",
+            "in_progress",
+            "in_review",
+            "blocked",
+            "done",
+            "cancelled"
+          ],
+          "type": "string"
+        },
+        "tags": {
+          "description": "A list of tags for categorization (e.g., ['infra', 'bug']).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "task_id": {
+          "description": "The unique ID of the task (e.g., 'T-0042'). Required for 'update', 'show', 'claim', and 'unclaim'.",
+          "type": "string"
+        },
+        "title": {
+          "description": "The title of the task. Required for 'create'.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    }
+  },
+  "type": "function"
+}
