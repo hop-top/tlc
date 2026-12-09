@@ -158,11 +158,18 @@ func lifecycleCases() []lifecycleCase {
 	}
 }
 
+// withTestUser pins the caller identity: claim assigns the current user, and
+// a host without a login name (a container, a CI root) has none to assign.
+func withTestUser(env []string) []string {
+	return append(env, "TLC_USER=tester")
+}
+
 // lifecycleFixture is a throwaway project with two seeded tasks and the
 // built-in workflow.
 func lifecycleFixture(t *testing.T) (bin, home string, env []string) {
 	t.Helper()
 	bin, home, env = statusVocabFixture(t, defaultStatusConfig)
+	env = withTestUser(env)
 	runTLCOK(t, bin, home, env, "task", "create", "seed one")
 	runTLCOK(t, bin, home, env, "task", "create", "seed two")
 	return bin, home, env
@@ -274,6 +281,7 @@ func TestTaskRemindStructured(t *testing.T) {
 	for _, format := range []string{"json", "yaml"} {
 		t.Run(format, func(t *testing.T) {
 			bin, home, env := statusVocabFixture(t, defaultStatusConfig)
+			env = withTestUser(env)
 			empty := decodeObject(t, format, runTLCStdout(t, bin, home, env, "task", "remind", "--format", format))
 			for _, k := range []string{"overdue", "due_today", "upcoming", "age_nudges"} {
 				if v, ok := empty[k].([]any); !ok || len(v) != 0 {
@@ -310,6 +318,7 @@ func TestTaskSyncProjectionEnabledStructured(t *testing.T) {
 	for _, format := range []string{"json", "yaml"} {
 		t.Run(format, func(t *testing.T) {
 			bin, home, env := statusVocabFixture(t, cfg)
+			env = withTestUser(env)
 			runTLCOK(t, bin, home, env, "task", "create", "seed one")
 			rows := decodeRecords(t, format, runTLCStdout(t, bin, home, env, "task", "sync-projection", "--format", format))
 			if len(rows) != 1 || rows[0]["title"] != "seed one" {
@@ -453,6 +462,7 @@ func TestTaskLifecycleVerbsDoNotPrintDirectly(t *testing.T) {
 func execFixture(t *testing.T) (bin, home string, env []string) {
 	t.Helper()
 	bin, home, env = statusVocabFixture(t, defaultStatusConfig)
+	env = withTestUser(env)
 	script := filepath.Join(home, "fake-agent.sh")
 	body := "#!/bin/sh\nprintf '%s' '{\"version\":1,\"status\":\"succeeded\",\"exit_code\":0,\"summary\":\"ok\"}' > \"$TLC_RESULTS_PATH\"\n"
 	if err := os.WriteFile(script, []byte(body), 0o700); err != nil {
