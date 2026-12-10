@@ -318,9 +318,9 @@ var ProjectPruneCmd = &cobra.Command{
 }
 
 func init() {
-	ProjectExportCmd.Flags().StringVarP(&projectExportFormat, "format", "f", "yaml", "Output format (yaml, json)")
+	ProjectExportCmd.Flags().StringVar(&projectExportFormat, "output-format", "yaml", "Output format (yaml, json)")
 	ProjectImportCmd.Flags().BoolVar(&projectImportForce, "force", false, "Overwrite existing tasks on conflict")
-	ProjectListCmd.Flags().StringVarP(&projectListFormat, "format", "f", "", "Output format (table, json, yaml)")
+	ProjectListCmd.Flags().StringVar(&projectListFormat, "output-format", "", "Output format (table, json, yaml)")
 	ProjectPruneCmd.Flags().BoolVarP(&projectPruneYes, "yes", "y", false, "Skip confirmation prompt")
 
 	ProjectCmd.AddCommand(ProjectExportCmd)

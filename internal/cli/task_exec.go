@@ -61,7 +61,7 @@ image reference.
 With --recipe the task is the subject: the recipe's steps are created
 in the task's track with the task blocked on the run's leaves, then run
 through the task executor, which completes the task once every leaf is
-done. --var binds the recipe's vars; --dry-run prints the steps that
+done. --var binds the recipe's vars; --plan prints the steps that
 would be created without writing or running anything.
 
 Examples:
@@ -75,7 +75,7 @@ Examples:
   tlc task execute T-0042 --with-pod false
   tlc task execute T-0042 --with-pod ghcr.io/me/agent:dev
   tlc task execute T-0042 --ctxt 'engineering?tag=runtime'
-  tlc task execute T-0042 --dry-run`,
+  tlc task execute T-0042 --plan`,
 	Annotations: map[string]string{
 		"kit/side-effect": "interactive",
 		"kit/idempotent":  "no",
@@ -95,7 +95,7 @@ func init() {
 	f.StringVar(&taskExecWithPod, "with-pod", "true",
 		"Execution mode: \"true\" (default image), \"false\" (local), or a container image reference")
 	f.DurationVar(&taskExecTimeout, "timeout", 30*time.Minute, "Timeout")
-	f.BoolVar(&taskExecDryRun, "dry-run", false, "Print plan only")
+	f.BoolVar(&taskExecDryRun, "plan", false, "Print plan only")
 	f.StringVar(&taskExecPrompt, "prompt", "", "Prompt override")
 	f.StringSliceVar(&taskExecCtxtRefs, "ctxt", nil,
 		"ctxt query handle (id[?filter], repeatable) the agent may query")

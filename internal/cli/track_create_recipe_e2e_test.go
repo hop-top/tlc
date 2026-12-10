@@ -65,7 +65,6 @@ func runRecipeCLI(t *testing.T, args ...string) (string, error) {
 		leaf.SetErr(nil)
 	}
 	cmd := newTestCmd()
-	cmd.PersistentFlags().Bool("dry-run", false, "preview without writing")
 	cmd.AddCommand(TaskCmd, TrackCmd)
 	buf := new(bytes.Buffer)
 	cmd.SetOut(buf)

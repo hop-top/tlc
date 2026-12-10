@@ -267,7 +267,7 @@ func extractPhaseNum(tags []string) (int, bool) {
 
 func init() {
 	registerRecordFlags(trackShowCmd, trackShowRecordFields)
-	trackShowCmd.Flags().StringVar(&trackShowOutputPath, "output", "", "Write output to a file instead of stdout")
+	bindGlobalString(trackShowCmd, "output", &trackShowOutputPath)
 	trackShowCmd.Flags().BoolVar(&trackShowIncludeLogs, "include-logs", false, "Include audit log entries (vtodo: emit VJOURNAL components)")
 	TrackCmd.AddCommand(trackShowCmd)
 }

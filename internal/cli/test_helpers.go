@@ -605,6 +605,9 @@ func newTestCmd() *cobra.Command {
 	cmd.PersistentFlags().Bool("no-color", false, "disable colored output")
 	cmd.PersistentFlags().BoolP("verbose", "v", false, "verbose logging")
 	cmd.PersistentFlags().BoolP("quiet", "q", false, "suppress non-essential output")
+	// kit root globals commands inherit (see bindGlobalFlag).
+	cmd.PersistentFlags().Bool("dry-run", false, "preview side effects without applying them")
+	cmd.PersistentFlags().StringP("output", "o", "", "write output to path (- or empty for stdout)")
 
 	_ = viper.BindPFlag("output.format", cmd.PersistentFlags().Lookup("format"))   //nolint:errcheck // test setup
 	_ = viper.BindPFlag("output.color", cmd.PersistentFlags().Lookup("no-color"))  //nolint:errcheck // test setup
@@ -622,7 +625,7 @@ func newTestNLRootCmd() *cobra.Command {
 	root.Args = cobra.ArbitraryArgs
 	root.RunE = runNLPrompt
 	root.Flags().BoolVarP(&taskNLExecute, "execute", "x", false, "Execute resolved commands without confirmation")
-	root.Flags().BoolVar(&taskNLDryRun, "dry-run", false, "Show resolved commands without executing")
+	bindGlobalBool(root, "dry-run", &taskNLDryRun)
 	root.Flags().BoolVar(&taskNLJSON, "json", false, "Output resolved commands as JSON")
 	root.AddCommand(TaskCmd)
 	return root

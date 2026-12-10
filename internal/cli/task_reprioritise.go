@@ -257,8 +257,7 @@ func renderDerivationReport(cmd *cobra.Command, rep *core.DerivationReport, dryR
 }
 
 func init() {
-	TaskReprioritiseCmd.Flags().BoolVar(&taskReprioritiseDryRun, "dry-run", false,
-		"Report the verdicts without writing them")
+	bindGlobalBool(TaskReprioritiseCmd, "dry-run", &taskReprioritiseDryRun)
 	TaskReprioritiseCmd.Flags().BoolVar(&taskReprioritiseAll, "all-projects", false,
 		"Consider tasks across all projects, not just the current one")
 }

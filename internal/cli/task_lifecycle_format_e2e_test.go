@@ -496,7 +496,7 @@ func TestTaskExecuteStructured(t *testing.T) {
 		})
 		t.Run(format+"/dry-run", func(t *testing.T) {
 			bin, home, env := execFixture(t)
-			out := runTLCStdout(t, bin, home, env, "task", "execute", "T-0001", "--agent", "fake", "--dry-run", "--format", format)
+			out := runTLCStdout(t, bin, home, env, "task", "execute", "T-0001", "--agent", "fake", "--plan", "--format", format)
 			plan := decodePlan(t, format, out)
 			if plan.Command != "tlc task execute" || len(plan.Effects) != 1 {
 				t.Errorf("plan = %+v, want one effect of tlc task execute:\n%s", plan, out)

@@ -95,7 +95,6 @@ func init() {
 	upgradePreambleCmd.Flags().Bool("never", false, "Emit check-only (SnoozeAlways) variant")
 	upgradePreambleCmd.Flags().Bool("install", false, "Write preamble to ~/.config/tlc/skills/")
 	upgradeCmd.Flags().Bool("auto", false, "Install without prompting")
-	upgradeCmd.Flags().BoolP("quiet", "q", false, "Suppress output when already up to date")
 	upgradeCmd.AddCommand(upgradePreambleCmd)
 	RootCmd.AddCommand(upgradeCmd)
 }

@@ -145,7 +145,7 @@ func TestTrackExecuteRecipe_E2E_DriftWarning(t *testing.T) {
 		track := seedPipeTrack(t, ctx, s)
 		plantRecipe(t, "pipe.yaml", strings.Replace(recipePipeFixture, "version: 1.0.0", "version: 1.1.0", 1))
 
-		out, err := runRecipeCLI(t, "track", "execute", "pipe", "--recipe", "pipe", "--dry-run")
+		out, err := runRecipeCLI(t, "track", "execute", "pipe", "--recipe", "pipe", "--plan")
 		if err != nil {
 			t.Fatalf("track execute --dry-run: %v\n%s", err, out)
 		}

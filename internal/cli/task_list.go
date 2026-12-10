@@ -501,14 +501,14 @@ func init() {
 	TaskListCmd.Flags().BoolVar(&taskListCounters, "counters", false, "Show flat status counters")
 	TaskListCmd.Flags().StringVar(&taskListWorkspace, "workspace", "", "Query across workspace projects")
 	TaskListCmd.Flags().StringVar(&taskListSpace, "space", "", "Filter to specific space within workspace")
-	TaskListCmd.Flags().StringVar(&taskListProfile, "profile", "", "Filter by aps profile")
+	TaskListCmd.Flags().StringVar(&taskListProfile, "aps-profile", "", "Filter by aps profile")
 	TaskListCmd.Flags().StringVar(&taskListSquad, "squad", "", "Filter by aps squad members")
 	TaskListCmd.Flags().BoolVar(&taskListStale, "stale", false, "Show only stale tasks")
 	TaskListCmd.Flags().BoolVar(&taskListBlocked, "blocked", false, "Show only blocked tasks")
 	TaskListCmd.Flags().StringSliceVar(&taskListPriority, "priority", []string{}, "Filter by priority")
 	TaskListCmd.Flags().StringSliceVar(&taskListBlockedBy, "blocked-by", []string{}, "Show only tasks blocked by the given task IDs")
 	TaskListCmd.Flags().StringVar(&taskListTrack, "track", "", "Filter by track ID")
-	TaskListCmd.Flags().StringVar(&taskListOutput, "output", "", "Write output to a file instead of stdout")
+	bindGlobalString(TaskListCmd, "output", &taskListOutput)
 	TaskListCmd.Flags().BoolVar(&taskListIncludeLogs, "include-logs", false, "Include audit log entries (vtodo: emit VJOURNAL components)")
 	// Values are NOT spelled out in the usage string: the flag-enum
 	// registration in registerFlagEnums is what renders them, into help,

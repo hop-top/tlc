@@ -73,7 +73,7 @@ func TestTaskExecuteRecipe_E2E_DryRunCreatesNothing(t *testing.T) {
 		s := openTestStorage(t)
 		subject := seedSubjectTask(t, ctx, s, "Ship it", "")
 
-		out, err := runRecipeCLI(t, "task", "execute", formatTaskAlias(subject), "--recipe", "quick", "--dry-run")
+		out, err := runRecipeCLI(t, "task", "execute", formatTaskAlias(subject), "--recipe", "quick", "--plan")
 		if err != nil {
 			t.Fatalf("task execute --dry-run: %v\n%s", err, out)
 		}
