@@ -221,6 +221,9 @@ func toRecords(v any, avail, sel []string) ([]orderedRecord, error) {
 // writeRecords renders records (slice or single struct) per o. single
 // marks a one-entity document (show), emitted as an object, not an array.
 func writeRecords(w io.Writer, o recordOpts, avail []string, v any, single bool) error {
+	// This is tlc's structured renderer (json, yaml, csv, jq, template);
+	// write past kit's unrendered-output guard like the kit renderer does.
+	w = output.Rendered(w)
 	recs, err := toRecords(v, avail, o.sel)
 	if err != nil {
 		return err
@@ -240,6 +243,7 @@ func writeRecords(w io.Writer, o recordOpts, avail []string, v any, single bool)
 
 // writeDoc renders an arbitrary document. items feeds --template's .Items.
 func writeDoc(w io.Writer, o recordOpts, doc any, items []orderedRecord) error {
+	w = output.Rendered(w) // structured renderer; see writeRecords
 	switch {
 	case o.tmpl != "":
 		return writeTemplate(w, o.tmpl, doc, items)
