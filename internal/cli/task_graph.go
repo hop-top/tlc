@@ -72,9 +72,7 @@ Global --format json|yaml prints a structured document instead: nodes
 			query.Search = args[0]
 		}
 
-		if taskListMine || taskListAssignedTo == "me" {
-			taskListAssignedTo = core.GetCurrentUser()
-		}
+		taskListAssignedTo = resolveAssignedTo(taskListAssignedTo, taskListMine)
 
 		// Same role-derived default as `task list`, for the same reason:
 		// a named default is invalid under any vocabulary that does not
@@ -409,7 +407,7 @@ func sortedStrings(ss []string) []string {
 
 func init() {
 	TaskGraphCmd.Flags().StringSliceVarP(&taskListStatus, "status", "s", []string{}, "Filter by status")
-	TaskGraphCmd.Flags().StringVarP(&taskListAssignedTo, "assigned-to", "a", "", "Filter by assignee")
+	TaskGraphCmd.Flags().StringVarP(&taskListAssignedTo, "assigned-to", "a", "", "Filter by assignee (username, aps profile name, or me)")
 	TaskGraphCmd.Flags().StringSliceVar(&taskListTag, "tag", []string{}, "Filter by tag")
 	TaskGraphCmd.Flags().BoolVar(&taskListMine, "mine", false, "Filter by current user")
 	TaskGraphCmd.Flags().BoolVar(&taskListArchived, "archived", false, "Show archived tasks")

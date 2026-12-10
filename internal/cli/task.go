@@ -91,7 +91,6 @@ var (
 
 	taskListWorkspace string
 	taskListSpace     string
-	taskListProfile   string
 	taskListSquad     string
 
 	taskListStale     bool

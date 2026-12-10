@@ -17,9 +17,7 @@ import (
 var projectPruneYes bool
 
 var (
-	projectExportFormat string
-	projectImportForce  bool
-	projectListFormat   string
+	projectImportForce bool
 )
 
 var ProjectCmd = &cobra.Command{
@@ -37,6 +35,12 @@ var ProjectExportCmd = &cobra.Command{
 	},
 	Args: cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
+		exportFormat := output.ExplicitFormat(cmd, formatYAML)
+		switch exportFormat {
+		case formatYAML, formatJSON:
+		default:
+			return output.UsageError(fmt.Sprintf("project export: unsupported --format %q (yaml, json)", exportFormat))
+		}
 		ctx := context.Background()
 		s, err := getStorage()
 		if err != nil {
@@ -83,8 +87,8 @@ var ProjectExportCmd = &cobra.Command{
 		}
 
 		var data []byte
-		switch projectExportFormat {
-		case "json":
+		switch exportFormat {
+		case formatJSON:
 			data, err = json.MarshalIndent(export, "", "  ")
 		default:
 			data, err = yaml.Marshal(export)
@@ -201,12 +205,14 @@ var ProjectListCmd = &cobra.Command{
 			return fmt.Errorf("failed to list projects: %w", err)
 		}
 
-		format := projectListFormat
-		if format == "" {
-			format = viper.GetString("output.format")
-		}
+		format := viper.GetString("output.format")
 		if format == "" {
 			format = formatTable
+		}
+		switch format {
+		case formatTable, formatJSON, formatYAML:
+		default:
+			return output.UsageError(fmt.Sprintf("project list: unsupported --format %q (table, json, yaml)", format))
 		}
 
 		switch format {
@@ -318,9 +324,7 @@ var ProjectPruneCmd = &cobra.Command{
 }
 
 func init() {
-	ProjectExportCmd.Flags().StringVar(&projectExportFormat, "output-format", "yaml", "Output format (yaml, json)")
 	ProjectImportCmd.Flags().BoolVar(&projectImportForce, "force", false, "Overwrite existing tasks on conflict")
-	ProjectListCmd.Flags().StringVar(&projectListFormat, "output-format", "", "Output format (table, json, yaml)")
 	ProjectPruneCmd.Flags().BoolVarP(&projectPruneYes, "yes", "y", false, "Skip confirmation prompt")
 
 	ProjectCmd.AddCommand(ProjectExportCmd)
