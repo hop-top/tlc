@@ -184,7 +184,7 @@ tlc assignee show assignee:code-analyst:1.0
 **Try**:
 ```bash
 # See the batch plan and the ready set without dispatching anything
-tlc track execute smoke-test --dry-run
+tlc track execute smoke-test --plan
 
 # Run it: exec steps run as their argv, agent steps go to --agent
 tlc track execute smoke-test --agent claude
