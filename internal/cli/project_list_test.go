@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/spf13/viper"
+
+	"hop.top/tlc/internal/core"
 )
 
 func TestProjectListEmpty(t *testing.T) {
@@ -164,4 +166,38 @@ func TestProjectListAlias(t *testing.T) {
 			t.Fatalf("project ls (alias) failed: %v", err)
 		}
 	})
+}
+
+func TestProjectFormatRejectsUnsupported(t *testing.T) {
+	withTestLock(func() {
+		resetTestDB(t)
+		prior := viper.Get("output.format")
+		t.Cleanup(func() { viper.Set("output.format", prior) })
+		viper.Set("output.format", "csv")
+		for _, sub := range []string{"list", "export"} {
+			cmd := newTestCmd()
+			cmd.AddCommand(ProjectCmd)
+			buf := new(bytes.Buffer)
+			cmd.SetOut(buf)
+			cmd.SetErr(buf)
+			cmd.SetArgs([]string{"project", sub, "--format", "csv"})
+			err := cmd.Execute()
+			if err == nil || !strings.Contains(err.Error(), "unsupported --format") {
+				t.Errorf("project %s --format csv: err = %v; want unsupported --format", sub, err)
+			}
+		}
+	})
+}
+
+func TestResolveAssignedTo(t *testing.T) {
+	if got := resolveAssignedTo("", false); got != "" {
+		t.Errorf("empty = %q; want empty", got)
+	}
+	me := core.GetCurrentUser()
+	if got := resolveAssignedTo("me", false); got != me {
+		t.Errorf("me = %q; want %q", got, me)
+	}
+	if got := resolveAssignedTo("", true); got != me {
+		t.Errorf("--mine = %q; want %q", got, me)
+	}
 }

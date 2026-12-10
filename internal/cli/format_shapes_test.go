@@ -53,7 +53,6 @@ func runShapeCmd(t *testing.T, format string, args ...string) (string, error) {
 	viper.Set("output.format", format)
 	t.Cleanup(func() {
 		viper.Set("output.format", prior)
-		projectListFormat = "" // local --format flag state is process-global
 	})
 	cmd := newTestCmd()
 	cmd.AddCommand(TaskCmd, ProjectCmd, auditCmd, TagCmd)

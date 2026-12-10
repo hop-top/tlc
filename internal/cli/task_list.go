@@ -125,15 +125,7 @@ set. Supports temporal filters (--due-before, --due-after, --overdue,
 			query.Search = args[0]
 		}
 
-		if taskListMine || taskListAssignedTo == "me" {
-			taskListAssignedTo = core.GetCurrentUser()
-		}
-
-		// --profile: resolve aps profile ID and filter by assignee.
-		if taskListProfile != "" {
-			resolved := core.GetGlobalResolver().Resolve(taskListProfile)
-			taskListAssignedTo = resolved
-		}
+		taskListAssignedTo = resolveAssignedTo(taskListAssignedTo, taskListMine)
 
 		// --squad: resolve squad members and filter by any of them.
 		if taskListSquad != "" {
@@ -488,7 +480,7 @@ func formatWorkspaceTasks(
 func init() {
 	registerRecordFlags(TaskListCmd, taskRecordFields)
 	TaskListCmd.Flags().StringSliceVarP(&taskListStatus, "status", "s", []string{}, "Filter by status")
-	TaskListCmd.Flags().StringVarP(&taskListAssignedTo, "assigned-to", "a", "", "Filter by assignee")
+	TaskListCmd.Flags().StringVarP(&taskListAssignedTo, "assigned-to", "a", "", "Filter by assignee (username, aps profile name, or me)")
 	TaskListCmd.Flags().StringSliceVar(&taskListTag, "tag", []string{}, "Filter by tag")
 	TaskListCmd.Flags().BoolVar(&taskListMine, "mine", false, "Filter by current user")
 	TaskListCmd.Flags().BoolVar(&taskListArchived, "archived", false, "Show archived tasks")
@@ -501,7 +493,6 @@ func init() {
 	TaskListCmd.Flags().BoolVar(&taskListCounters, "counters", false, "Show flat status counters")
 	TaskListCmd.Flags().StringVar(&taskListWorkspace, "workspace", "", "Query across workspace projects")
 	TaskListCmd.Flags().StringVar(&taskListSpace, "space", "", "Filter to specific space within workspace")
-	TaskListCmd.Flags().StringVar(&taskListProfile, "aps-profile", "", "Filter by aps profile")
 	TaskListCmd.Flags().StringVar(&taskListSquad, "squad", "", "Filter by aps squad members")
 	TaskListCmd.Flags().BoolVar(&taskListStale, "stale", false, "Show only stale tasks")
 	TaskListCmd.Flags().BoolVar(&taskListBlocked, "blocked", false, "Show only blocked tasks")
@@ -573,4 +564,17 @@ func applyTemporalFilters(cmd *cobra.Command, query *core.Query) error {
 		query.HasDue = &f
 	}
 	return nil
+}
+
+// resolveAssignedTo maps the --assigned-to value to an assignee: "me" (or
+// --mine) is the current user; anything else resolves through the aps
+// profile resolver, falling back to the literal value.
+func resolveAssignedTo(v string, mine bool) string {
+	if mine || v == "me" {
+		return core.GetCurrentUser()
+	}
+	if v == "" {
+		return ""
+	}
+	return core.GetGlobalResolver().Resolve(v)
 }

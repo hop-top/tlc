@@ -394,7 +394,6 @@ func resetTaskFlags() {
 	taskShowIncludeLogs = false
 	taskListWorkspace = ""
 	taskListSpace = ""
-	taskListProfile = ""
 	taskListSquad = ""
 	taskListStale = false
 	taskListBlocked = false
