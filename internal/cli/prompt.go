@@ -17,7 +17,7 @@ var (
 func init() {
 	// NL flags live on RootCmd so `tlc "complete T-42"` works.
 	RootCmd.Flags().BoolVarP(&taskNLExecute, "execute", "x", false, "Execute resolved commands without confirmation")
-	RootCmd.Flags().BoolVar(&taskNLDryRun, "dry-run", false, "Show resolved commands without executing")
+	bindGlobalBool(RootCmd, "dry-run", &taskNLDryRun)
 	RootCmd.Flags().BoolVar(&taskNLJSON, "json", false, "Output resolved commands as JSON")
 }
 

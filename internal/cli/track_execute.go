@@ -51,7 +51,7 @@ With --recipe the track is reconciled first: steps the track's run
 ledger does not cover are created (a step whose task was deleted is
 reported and left alone unless --recreate), vars come from the latest
 run merged under --var, drift from that run's version is warned about,
-then execution proceeds as usual. --dry-run prints the reconcile plan
+then execution proceeds as usual. --plan prints the reconcile plan
 and the batch plan without writing.
 
 Exec tasks run on the host by default. Pass --with-pod (true, or an
@@ -66,7 +66,7 @@ Examples:
   tlc track execute my-feature --agent claude
   tlc track execute my-feature --recipe release --recreate
   tlc track execute my-feature --agent claude --concurrency 4
-  tlc track execute my-feature --dry-run
+  tlc track execute my-feature --plan
   tlc track execute my-feature --with-pod=ghcr.io/org/tools:1   # exec tasks in a pod too
   tlc track execute my-feature --reclaim 30m     # take over claims older than 30m
   tlc track execute my-feature --wait --poll 30s`,
@@ -89,7 +89,7 @@ func init() {
 	f.DurationVar(&trackExecuteReclaim, "reclaim", 0, "Re-dispatch tasks whose claim is older than this")
 	f.BoolVar(&trackExecuteWait, "wait", false, "Keep polling while only human tasks are ready")
 	f.DurationVar(&trackExecutePoll, "poll", 5*time.Second, "Poll interval for --wait")
-	f.BoolVar(&trackExecuteDryRun, "dry-run", false, "Print the batch plan and the ready set only")
+	f.BoolVar(&trackExecuteDryRun, "plan", false, "Print the batch plan and the ready set only")
 	f.BoolVar(&trackExecuteTrustProject, "trust-project", false,
 		"Trust project-local agent config without prompting")
 	f.StringSliceVar(&trackExecuteCtxtRefs, "ctxt", nil,

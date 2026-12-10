@@ -90,7 +90,10 @@ func TestProjectListJSON(t *testing.T) {
 		buf := new(bytes.Buffer)
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
-		cmd.SetArgs([]string{"project", "list", "--format", "json"})
+		// The shared command globals cache the first test root's flags, so the
+		// root --format is set through viper.
+		viper.Set("output.format", "json")
+		cmd.SetArgs([]string{"project", "list"})
 
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("project list (json) failed: %v", err)
@@ -128,7 +131,10 @@ func TestProjectListYAML(t *testing.T) {
 		buf := new(bytes.Buffer)
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
-		cmd.SetArgs([]string{"project", "list", "--format", "yaml"})
+		// The shared command globals cache the first test root's flags, so the
+		// root --format is set through viper.
+		viper.Set("output.format", "yaml")
+		cmd.SetArgs([]string{"project", "list"})
 
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("project list (yaml) failed: %v", err)

@@ -57,7 +57,7 @@ Examples:
   tlc agent run --agent claude --task T-0042 --task T-0043
   tlc agent run --agent claude --track my-feature
   tlc agent run --agent claude --task T-0042 --local
-  tlc agent run --agent claude --task T-0042 --dry-run`,
+  tlc agent run --agent claude --task T-0042 --plan`,
 	Annotations: map[string]string{
 		"kit/side-effect": "interactive",
 		"kit/idempotent":  "no",
@@ -75,7 +75,7 @@ func init() {
 	f.StringSliceVar(&agentRunEnv, "env", nil, "Environment variable (KEY=VALUE)")
 	f.DurationVar(&agentRunTimeout, "timeout", 30*time.Minute, "Per-task timeout")
 	f.DurationVar(&agentRunTotalTimeout, "total-timeout", 0, "Total execution timeout")
-	f.BoolVar(&agentRunDryRun, "dry-run", false, "Print plan without executing")
+	f.BoolVar(&agentRunDryRun, "plan", false, "Print plan without executing")
 	f.StringVar(&agentRunPrompt, "prompt", "", "Inline prompt text")
 	f.StringSliceVar(&agentRunContext, "context", nil, "Extra context files")
 	f.BoolVar(&agentRunNoState, "no-state-update", false, "Skip tlc state transitions")

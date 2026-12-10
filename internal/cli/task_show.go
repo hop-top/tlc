@@ -483,6 +483,6 @@ func init() {
 	registerRecordFlags(TaskShowCmd, taskRecordFields)
 	TaskShowCmd.Flags().BoolVar(&taskShowLogs, "logs", false, "Include audit logs")
 	TaskShowCmd.Flags().StringVar(&taskShowLogSortDirection, "log-sort-direction", "", "Log sort direction (asc, desc)")
-	TaskShowCmd.Flags().StringVar(&taskShowOutput, "output", "", "Write output to a file instead of stdout")
+	bindGlobalString(TaskShowCmd, "output", &taskShowOutput)
 	TaskShowCmd.Flags().BoolVar(&taskShowIncludeLogs, "include-logs", false, "Include audit log entries (vtodo: emit VJOURNAL components)")
 }

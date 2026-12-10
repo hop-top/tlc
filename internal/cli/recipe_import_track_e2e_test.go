@@ -210,7 +210,6 @@ func TestRecipeImport_E2E_DryRunWritesNothing(t *testing.T) {
 		dest := filepath.Join(tmp, "dry.yaml")
 		resetRecipeFlags()
 		cmd := newTestCmd()
-		cmd.PersistentFlags().Bool("dry-run", false, "preview only")
 		cmd.AddCommand(RecipeCmd)
 		buf := new(bytes.Buffer)
 		cmd.SetOut(buf)

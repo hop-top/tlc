@@ -53,8 +53,7 @@ future release.`,
 }
 
 func init() {
-	TasksSyncCmd.Flags().BoolVar(&tasksSyncDryRun, "dry-run", false,
-		"Print what would be done without touching disk")
+	bindGlobalBool(TasksSyncCmd, "dry-run", &tasksSyncDryRun)
 
 	TasksCmd.AddCommand(TasksSyncCmd)
 	RootCmd.AddCommand(TasksCmd)

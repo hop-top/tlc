@@ -240,7 +240,7 @@ func init() {
 	f.StringArrayVar(&recipeImportVars, "var", nil, "Lift value out of the captured track as {{name}} (name=value, repeatable)")
 	f.StringVar(&recipeImportName, "name", "", "Recipe name (default: the track slug or the document title)")
 	f.StringVar(&recipeImportVersion, "version", "", "Recipe version (default: 0.1.0)")
-	f.StringVarP(&recipeImportOutput, "output", "o", "", "Output path; - writes to stdout (default: <name>.yaml)")
+	bindGlobalString(recipeImportCmd, "output", &recipeImportOutput)
 	f.BoolVar(&recipeImportInstall, "install", false, "Write to the project's recipes directory")
 	f.BoolVar(&recipeImportForce, "force", false, "Overwrite an existing file")
 	f.BoolVar(&recipeImportExternal, "external-deps", false, "Capture tasks outside the track that its tasks depend on")

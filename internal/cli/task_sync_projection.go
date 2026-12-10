@@ -32,8 +32,7 @@ var TaskSyncProjectionCmd = &cobra.Command{
 }
 
 func init() {
-	TaskSyncProjectionCmd.Flags().BoolVar(&taskSyncProjectionDryRun, "dry-run", false,
-		"Print what would be done without touching disk")
+	bindGlobalBool(TaskSyncProjectionCmd, "dry-run", &taskSyncProjectionDryRun)
 
 	TaskCmd.AddCommand(TaskSyncProjectionCmd)
 }

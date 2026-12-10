@@ -730,7 +730,7 @@ func resolveConflictInteractive(conflict *sync.Conflict) (*core.Task, bool) {
 func init() {
 	SyncPullCmd.Flags().StringVar(&syncPullStrategy, "strategy", "remote-wins", "Conflict resolution strategy (remote-wins, local-wins, last-write-wins)")
 
-	SyncPushCmd.Flags().BoolVar(&syncPushDryRun, "dry-run", false, "Preview changes without pushing")
+	bindGlobalBool(SyncPushCmd, "dry-run", &syncPushDryRun)
 	SyncPushCmd.Flags().BoolVar(&syncPushForce, "force", false, "Push all tasks even if not modified locally")
 
 	SyncConfigCmd.Flags().BoolVar(&syncConfigForce, "force", false, "Overwrite existing configuration")
