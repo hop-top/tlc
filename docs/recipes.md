@@ -430,7 +430,7 @@ tlc track create --recipe code-review --var pr=42 --assign
 
 ```bash
 tlc track execute review-42 --agent claude
-tlc track execute review-42 --dry-run                 # batch plan and ready set only
+tlc track execute review-42 --plan                 # batch plan and ready set only
 tlc track execute review-42 --agent claude --concurrency 4
 ```
 
@@ -495,7 +495,7 @@ straight away; the task completes once every leaf is done:
 
 ```bash
 tlc task execute T-0042 --recipe fix-bug --var branch=main
-tlc task execute T-0042 --recipe fix-bug --dry-run
+tlc task execute T-0042 --recipe fix-bug --plan
 ```
 
 ## Keep a track in sync with its recipe
@@ -508,7 +508,7 @@ vars come from the latest run merged under `--var`:
 
 ```bash
 tlc track execute review-42 --recipe code-review
-tlc track execute review-42 --recipe code-review --dry-run     # reconcile plan + batch plan
+tlc track execute review-42 --recipe code-review --plan     # reconcile plan + batch plan
 tlc track execute review-42 --recipe code-review --recreate    # also recreate deleted steps
 ```
 
@@ -649,8 +649,8 @@ assignee's completed work unblocks.
 | `tlc recipe diff <track> [--recipe <recipe>]` | steps vs. ledger vs. tasks |
 | `tlc track create [title] --recipe <r> [--var --task --with-deps --for --assign --type --dry-run]` | new track + tasks |
 | `tlc task create --recipe <r> [--var --task --with-deps --track --for --assign --dry-run]` | tasks into a track, a subject's track, or trackless |
-| `tlc task execute <task> --recipe <r> [--var --agent --with-pod --dry-run]` | decompose a task and run the steps |
-| `tlc track execute <track> [--recipe <r> --recreate --var] [--agent --with-pod --concurrency --permissive --reclaim --wait --poll --timeout --trust-project --ctxt --dry-run]` | reconcile, then run |
+| `tlc task execute <task> --recipe <r> [--var --agent --with-pod --plan]` | decompose a task and run the steps |
+| `tlc track execute <track> [--recipe <r> --recreate --var] [--agent --with-pod --concurrency --permissive --reclaim --wait --poll --timeout --trust-project --ctxt --plan]` | reconcile, then run |
 | `tlc task approve <task> [--by --note]` / `tlc task reject <task> --reason <why> [--by]` | decide a human task |
 | `tlc assignee list` / `tlc assignee show <assignee-id>` | assignee profiles |
 
