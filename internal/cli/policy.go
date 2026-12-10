@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"sync"
@@ -44,7 +43,9 @@ func initPolicyEngine(b bus.Bus) (*policy.Engine, error) {
 			policyErr = err
 			return
 		}
-		eng, err := withcel.New(cfg, policy.WithPrincipalResolver(tlcPrincipalResolver))
+		// Local CLI: principal from KIT_POLICY_ROLE / $USER (kit opt-in;
+		// never combine with policy.WithServerMode).
+		eng, err := withcel.New(cfg, policy.WithEnvPrincipal())
 		if err != nil {
 			policyErr = fmt.Errorf("policy: build engine: %w", err)
 			return
@@ -87,15 +88,6 @@ func loadPolicyConfig() (*policy.Config, error) {
 		return nil, fmt.Errorf("policy: load %s: %w", path, err)
 	}
 	return cfg, nil
-}
-
-// tlcPrincipalResolver picks principal from ctx → KIT_POLICY_ROLE env
-// → $USER.  Aps profile lookup is a deliberate follow-up — kit cannot
-// import aps directly and the wsm/aps integration is not yet wired
-// through tlc's CLI.  The default kit resolver suffices today;
-// tlcPrincipalResolver exists as the seam where aps resolution lands.
-func tlcPrincipalResolver(ctx context.Context) policy.Principal {
-	return policy.DefaultPrincipalResolver(ctx)
 }
 
 // closePolicy unsubscribes the engine handlers.  Called from Execute's
