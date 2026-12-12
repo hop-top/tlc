@@ -25,7 +25,7 @@ tlc project list                             # list registered projects
 
 ```bash
 tlc project export project.yaml              # tasks, tracks (all statuses), logs, sequence counters
-tlc project import project.yaml              # tracks first, original IDs kept; counters only rise
+tlc project import project.yaml              # tracks first, original IDs kept; counters only rise; logs oldest first; rebuilds tracks/tracks.md
 tlc project import project.yaml --force      # overwrite tasks and tracks already present
 ```
 
