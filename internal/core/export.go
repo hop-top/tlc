@@ -2,8 +2,9 @@ package core
 
 // ProjectExport represents an exportable snapshot of a project.
 //
-// Tracks and Sequences are additive: files written before they existed
-// carry neither and still import.
+// Tracks, Sequences and Config are additive: files written before they
+// existed carry none of them and still import. Config is the project's
+// own config file as a mapping, exactly as the file has it.
 type ProjectExport struct {
 	Version   string           `json:"version" yaml:"version"`
 	ProjectID string           `json:"project_id" yaml:"project_id"`
@@ -11,6 +12,7 @@ type ProjectExport struct {
 	Tracks    []*ExportedTrack `json:"tracks,omitempty" yaml:"tracks,omitempty"`
 	Logs      []*LogEntry      `json:"logs,omitempty" yaml:"logs,omitempty"`
 	Sequences *ExportSequences `json:"sequences,omitempty" yaml:"sequences,omitempty"`
+	Config    map[string]any   `json:"config,omitempty" yaml:"config,omitempty"`
 }
 
 // ExportSequences holds the project's next-allocation counters: the

@@ -675,6 +675,7 @@ func newTestInitCmd() *cobra.Command {
 	cmd.Flags().Bool("no-track", false, "Do not add .tlc/ to .gitignore")
 	cmd.Flags().StringVar(&fallbackMode, "fallback-mode", "", "Project fallback mode: auto, detected, prompt (default: auto)")
 	cmd.Flags().StringVar(&duplicateIDStrategy, "duplicate-id-strategy", "", "Duplicate ID strategy: share, unique, prompt (default: share)")
+	addInitFromExportFlag(cmd)
 
 	return cmd
 }
