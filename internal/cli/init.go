@@ -37,6 +37,11 @@ func shouldTrackTLC(cmd *cobra.Command) (bool, error) {
 		return false, nil
 	}
 
+	// A dry run never asks: it takes the answer a non-interactive run takes.
+	if dryRunSkipsWrite(cmd) {
+		return false, nil
+	}
+
 	// Skip prompt unless attached to a usable interactive terminal — stdin and
 	// stdout both character devices AND /dev/tty openable (huh/bubbletea grab
 	// it directly and would crash otherwise). Use the shared gate so cmd's
@@ -199,6 +204,15 @@ func runInit(cmd *cobra.Command, storageBackend *string, dbPath *string, force *
 			// tasks and the DB; do not overwrite it silently.
 			return errAlreadyInitialized(configDir)
 		}
+	}
+
+	if dryRunSkipsWrite(cmd) {
+		return previewInit(cmd, initPreviewInput{
+			cwd: cwd, configDir: configDir, configDirName: configDirName,
+			mode: mode, force: *force, storageBackend: *storageBackend,
+			dbPath: *dbPath, fallbackMode: *fallbackMode,
+			duplicateIDStrategy: *duplicateIDStrategy,
+		})
 	}
 
 	if err := os.MkdirAll(configDir, 0o750); err != nil {
@@ -371,19 +385,25 @@ func projectExists(ctx context.Context, s *storage.SQLiteStorage, projectID stri
 }
 
 func generateUniqueProjectID(ctx context.Context, s *storage.SQLiteStorage, baseID string) string {
+	return uniqueProjectID(baseID, func(id string) bool { return projectExists(ctx, s, id) })
+}
+
+// uniqueProjectID picks the first free candidate derived from baseID;
+// exists reports whether a candidate already has tasks.
+func uniqueProjectID(baseID string, exists func(string) bool) string {
 	cwd, _ := os.Getwd() //nolint:errcheck // best-effort; Base(".") returns "."
 	dirName := filepath.Base(cwd)
 
 	if !strings.Contains(baseID, dirName) {
 		candidate := fmt.Sprintf("%s-%s", baseID, dirName)
-		if !projectExists(ctx, s, candidate) {
+		if !exists(candidate) {
 			return candidate
 		}
 	}
 
 	for i := 2; i <= 10; i++ {
 		candidate := fmt.Sprintf("%s-%d", baseID, i)
-		if !projectExists(ctx, s, candidate) {
+		if !exists(candidate) {
 			return candidate
 		}
 	}

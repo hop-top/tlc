@@ -282,8 +282,8 @@ var dryRunExemptions = map[string]string{
 	"auth logout": "mutates credential storage for an external provider, not the task store",
 
 	// --- scaffolds a project / writes outside the store ---
-	"init":           "scaffolds a project tree and config; effect is on the filesystem, not the store snapshot",
-	"project init":   "same scaffolding path as init, one directory deeper",
+	"init":           "scaffolds a project tree and config; effect is on the filesystem, not the store snapshot; covered by init_dry_run_test.go",
+	"project init":   "same scaffolding path as init, one directory deeper; covered by init_dry_run_test.go",
 	"project prune":  "operates on the global project registry rather than the project store the snapshot covers",
 	"project import": "requires an export file fixture and rewrites the registry; not store-shaped",
 	"project export": "writes an export file, not the store; nothing in the snapshot can move",
