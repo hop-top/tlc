@@ -8,6 +8,7 @@ import (
 	"sort"
 
 	"gopkg.in/yaml.v3"
+	"hop.top/kit/go/console/output"
 	"hop.top/tlc/internal/config"
 	"hop.top/tlc/internal/core"
 )
@@ -125,7 +126,7 @@ func warnExportConfig(w io.Writer, file string, exp *core.ProjectExport) {
 		return
 	}
 
-	keys := []string{"project.id"}
+	var keys []string
 	seen := map[string]bool{}
 	for _, m := range []map[string]any{exp.Config, current} {
 		if st, isMap := m["storage"].(map[string]any); isMap {
@@ -137,7 +138,7 @@ func warnExportConfig(w io.Writer, file string, exp *core.ProjectExport) {
 			}
 		}
 	}
-	sort.Strings(keys[1:])
+	sort.Strings(keys)
 
 	differs := false
 	for _, key := range keys {
@@ -154,6 +155,24 @@ func warnExportConfig(w io.Writer, file string, exp *core.ProjectExport) {
 	if differs {
 		_, _ = fmt.Fprintf(w, "hint: align the project config with: tlc init --force --from-export %s\n", file)
 	}
+}
+
+// checkExportProjectID refuses an export whose project_id differs from the
+// id of the project the command runs in: its rows would be written under
+// the file's id, where the current project never finds them. Nothing is
+// checked when no project resolves or either id is empty.
+func checkExportProjectID(file string, exp *core.ProjectExport) error {
+	det := core.DetectProject()
+	if det == nil || !det.InProject || det.ProjectID == "" || exp.ProjectID == "" {
+		return nil
+	}
+	if det.ProjectID == exp.ProjectID {
+		return nil
+	}
+	return output.UsageError(fmt.Sprintf(
+		"project import: %s belongs to project %q, this project is %q; "+
+			"recreate the config with: tlc init --force --from-export %s",
+		file, exp.ProjectID, det.ProjectID, file))
 }
 
 func splitConfigKey(key string) []string {
