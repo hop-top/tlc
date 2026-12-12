@@ -190,16 +190,31 @@ func printRecipeNextSteps(w io.Writer, track *core.Track, trackDir string) {
 	_, _ = fmt.Fprintf(w, "  tlc track execute %s   — run them\n", dirName)
 }
 
+// tracksRegistryHeader opens a new tracks/tracks.md.
+const tracksRegistryHeader = "# Tracks Registry\n\n" +
+	"| ID | Title | Type | Status |\n" +
+	"|----|-------|------|--------|\n"
+
+// tracksRegistryLink is the directory link that identifies a track's row
+// in tracks/tracks.md.
+func tracksRegistryLink(track *core.Track) string {
+	dirName := trackScaffoldDirName(track)
+	return fmt.Sprintf("[%s](%s/)", dirName, dirName)
+}
+
+// tracksRegistryRow is one tracks/tracks.md line, newline included.
+func tracksRegistryRow(track *core.Track) string {
+	return fmt.Sprintf("| %s | %s | %s | %s |\n",
+		tracksRegistryLink(track), track.Title, track.Type, track.Status)
+}
+
 // updateTracksRegistry appends an entry to tracks/tracks.md.
 func updateTracksRegistry(w io.Writer, track *core.Track, configDir string) {
 	registryPath := filepath.Join(configDir, tracksDir(), "tracks.md")
 
 	// Create registry with header if missing.
 	if _, err := os.Stat(registryPath); os.IsNotExist(err) {
-		header := "# Tracks Registry\n\n" +
-			"| ID | Title | Type | Status |\n" +
-			"|----|-------|------|--------|\n"
-		if err := os.WriteFile(registryPath, []byte(header), 0o644); err != nil {
+		if err := os.WriteFile(registryPath, []byte(tracksRegistryHeader), 0o644); err != nil {
 			_, _ = fmt.Fprintf(w, "  Warning: could not create tracks.md: %v\n", err)
 			return
 		}
@@ -212,10 +227,7 @@ func updateTracksRegistry(w io.Writer, track *core.Track, configDir string) {
 	}
 	defer f.Close()
 
-	dirName := trackScaffoldDirName(track)
-	line := fmt.Sprintf("| [%s](%s/) | %s | %s | %s |\n",
-		dirName, dirName, track.Title, track.Type, track.Status)
-	if _, err := f.WriteString(line); err != nil {
+	if _, err := f.WriteString(tracksRegistryRow(track)); err != nil {
 		_, _ = fmt.Fprintf(w, "  Warning: could not update tracks.md: %v\n", err)
 	}
 }
