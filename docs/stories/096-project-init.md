@@ -56,10 +56,19 @@ the `.gitignore` changes before the directory becomes a tlc project.
    `tlc init --dry-run`, **Then** stdout is one plan document whose effects
    name the files and the registry row, like `task create --dry-run`.
 
+8. **Given** an export file, **When** I run
+   `tlc init --dry-run --from-export <file>`, **Then** the preview shows
+   the project id, storage backend and database path the real run would
+   write (explicit flags over the file's allowlisted values over
+   defaults), prints the not-applied notice, and writes nothing; a bad file
+   is the same usage error as without `--dry-run`. See the "Project
+   config" scenarios of [095](095-project-export-import.md).
+
 ## Tests
 
 ### E2E
 - `internal/cli/init_dry_run_test.go` - fresh directory, flags, existing config, `--force`, git repository, registry row, duplicate id, `--format json`
+- `internal/cli/init_from_export_dry_run_test.go` - `--from-export` preview, flag precedence, bad file
 
 ## Acceptance Criteria Validation Status
 
@@ -72,3 +81,4 @@ the `.gitignore` changes before the directory becomes a tlc project.
 | 5 | Registry row untouched | `TestInitDryRun_RegistryRowUntouched` | COVERED |
 | 6 | No prompt | `TestInitDryRun_DuplicateIDNoPrompt` | COVERED |
 | 7 | Plan document | `TestInitDryRun_StructuredFormat` | COVERED |
+| 8 | Dry run with `--from-export` previews the file | `TestInitDryRun_FromExportPreviewsTheFile`, `TestInitDryRun_FromExportFlagBeatsFile`, `TestInitDryRun_FromExportBadFileIsUsageError` | COVERED |
