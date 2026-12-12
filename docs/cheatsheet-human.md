@@ -29,7 +29,10 @@ tlc project import project.yaml              # tracks first, original IDs kept; 
 tlc project import project.yaml --force      # overwrite tasks and tracks already present
 ```
 
-Files without `tracks` or `sequences` (older exports) still import.
+Each track's directory files (`plan.md`, notes) travel as `documents`; non-UTF-8 files and
+files over 1 MiB are skipped with a warning. Import writes them under the target's tracks
+directory, re-points `meta.plans` entries, and skips a file whose content differs
+(`--force` overwrites). Files without `tracks`, `sequences` or `documents` still import.
 
 ---
 
