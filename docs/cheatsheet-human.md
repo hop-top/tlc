@@ -39,12 +39,17 @@ The file also carries `config`: the project's own `config.yaml`, as written. Reb
 from the file alone:
 
 ```bash
-tlc init --from-export project.yaml          # config from the file; flags beat the file, the file beats defaults
+tlc init --from-export project.yaml          # seeds the allowlisted keys; flags beat the file, the file beats defaults
 tlc init --force --from-export project.yaml  # replace an existing config
 tlc project import project.yaml              # then load the data
 ```
 
-`storage.db_path` is applied as written: a relative path stays relative. Import refuses a file whose
+The file is untrusted, so init takes only `project.id`, `project.fallback_mode`,
+`project.duplicate_id_strategy`, `storage.backend`, `storage.db_path`, `output.format`,
+`output.color` and `git.track`, each validated. Every other config key (hooks, plan extractor,
+sync, workspaces, directories) is listed on stderr as not applied; copy it by hand if you trust
+the file. `storage.db_path` is used only when relative and inside the project; otherwise init
+fails and asks for `--db-path`. Import refuses a file whose
 `project_id` differs from the current project's (nothing written) and warns when `storage.*`
 differs or no project config exists.
 

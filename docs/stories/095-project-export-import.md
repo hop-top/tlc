@@ -125,17 +125,32 @@ was produced.
 
 15. **Given** an export that carries `config`, **When** I run
     `tlc init --from-export <file>` in an empty directory, **Then** the new
-    `config.yaml` equals the exported one; explicit `--db-path`, `--storage`,
-    `--fallback-mode` and `--duplicate-id-strategy` win over the file, the
-    file wins over defaults, and the file's `project.id` wins over the
-    inferred one. `storage.db_path` is applied as written: relative stays
-    relative, absolute stays absolute. Gitignore handling, registration and
-    `--force` on an existing config behave as for plain `init`. YAML and
-    JSON exports both work.
+    config is init's defaults plus only these keys from the file:
+    `project.id`, `project.fallback_mode`, `project.duplicate_id_strategy`,
+    `storage.backend`, `storage.db_path`, `output.format`, `output.color`,
+    `git.track`. The set is closed because the file is untrusted: any
+    other key (hooks, plan extractors, sync, workspaces, directories) is
+    never written and is listed once on stderr as not applied. Explicit
+    `--db-path`, `--storage`, `--fallback-mode` and
+    `--duplicate-id-strategy` win over the file, the file over defaults,
+    and the file's `project.id` over the inferred one. Gitignore handling,
+    registration and `--force` on an existing config behave as for plain
+    `init`. YAML and JSON exports both work.
 
-16. **Given** a file that cannot be read, is not an export, or has no
-    `config` key, **When** I run `tlc init --from-export <file>`, **Then**
-    it is a usage error and nothing is written.
+16. **Given** a file that cannot be read, is not an export, has no
+    `config` key, or holds an invalid value for an applied key (an unknown
+    enumerated value, a non-boolean, a `project.id` with control
+    characters, a backslash, a leading `/` or a `..` segment), **When** I
+    run `tlc init --from-export <file>`, **Then** it is a usage error
+    naming the key and nothing is written.
+
+16b. **Given** a `storage.db_path` in the file that is absolute or escapes
+    the project directory, **When** I run `tlc init --from-export <file>`
+    without `--db-path`, **Then** it is a usage error showing the value
+    and asking for `--db-path`, and nothing is written (falling back to the
+    default would point the project at the shared database). With
+    `--db-path` it succeeds and uses the flag's value. A relative path
+    inside the project is applied as written.
 
 17. **Given** an export, an empty directory, `tlc init --from-export` and
     `tlc project import`, **When** I export again, **Then** tasks, tracks,
@@ -190,8 +205,9 @@ was produced.
 | 12 | Symlink escapes skipped | `TestProjectImportDoesNotWriteThroughSymlinks` | COVERED |
 | 13 | Dry run writes nothing | `TestProjectDryRunWritesNothing` | COVERED |
 | 14 | Export carries the project config | `TestProjectExportCarriesProjectConfig`, `TestProjectExportJSONCarriesProjectConfig`, `TestProjectExportWithoutProjectConfigHasNoConfigKey`, `TestProjectExportKeepsEveryConfigKey` | COVERED |
-| 15 | `init --from-export` builds the config | `TestInitFromExportWritesTheSourceConfig`, `TestInitFromExportExplicitFlagsWinOverTheFile`, `TestInitFromExportFileValuesBeatDefaults` | COVERED |
-| 16 | Bad file is a usage error, nothing written | `TestInitFromExportBadFilesAreUsageErrorsAndWriteNothing` | COVERED |
+| 15 | `init --from-export` applies only the allowlist | `TestInitFromExportWritesTheSourceConfig`, `TestInitFromExportExplicitFlagsWinOverTheFile`, `TestInitFromExportFileValuesBeatDefaults`, `TestInitFromExportAppliesOnlyTheAllowlist`, `TestInitSeedAllowlistIsPinned` | COVERED |
+| 16 | Bad file or value is a usage error, nothing written | `TestInitFromExportBadFilesAreUsageErrorsAndWriteNothing`, `TestInitFromExportInvalidValuesAreUsageErrors` | COVERED |
+| 16b | Unsafe `storage.db_path` needs `--db-path` | `TestInitFromExportDBPathMustBeLocalOrFlagged` | COVERED |
 | 17 | Recovery round trip | `TestProjectConfigRoundTripRecovery` | COVERED |
 | 18 | Import warns on config mismatch | `TestProjectImportConfigWarnings` | COVERED |
 | 19 | Import refuses another project id, nothing written | `TestProjectImportRefusesOtherProjectID`, `TestProjectImportSameProjectIDStillImports` | COVERED |
