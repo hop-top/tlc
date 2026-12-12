@@ -28,6 +28,12 @@ func resetDocTestProject(t *testing.T) {
 // returns the track.
 func seedDocTrack(t *testing.T, files map[string]string) *core.Track {
 	t.Helper()
+	return seedDocTrackSlug(t, "doc-track", files)
+}
+
+// seedDocTrackSlug is seedDocTrack with a chosen slug.
+func seedDocTrackSlug(t *testing.T, slug string, files map[string]string) *core.Track {
+	t.Helper()
 	ctx := context.Background()
 	s, err := getStorageRaw()
 	if err != nil {
@@ -40,7 +46,7 @@ func seedDocTrack(t *testing.T, files map[string]string) *core.Track {
 		t.Fatal("no config dir resolved in test project")
 	}
 	tr := &core.Track{
-		ID: core.NewTrackID(), Slug: "doc-track", Title: "Docs", Type: core.TrackTypeFeature,
+		ID: core.NewTrackID(), Slug: slug, Title: "Docs", Type: core.TrackTypeFeature,
 		Status:    core.TrackStatusActive,
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -35,6 +36,10 @@ func collectTrackDocuments(warn io.Writer, configDir string, track *core.Track) 
 	if configDir == "" {
 		return nil
 	}
+	if err := trackDirNameError(track); err != nil {
+		_, _ = fmt.Fprintf(warn, "warning: not exporting documents of track %s: %v\n", track.ID, err)
+		return nil
+	}
 	root := trackDocsDir(configDir, track)
 	var docs []core.TrackDocument
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error { //nolint:errcheck // unreadable entries are warned about below
@@ -44,7 +49,11 @@ func collectTrackDocuments(warn io.Writer, configDir string, track *core.Track) 
 			}
 			return nil
 		}
+		if d.IsDir() {
+			return nil
+		}
 		if !d.Type().IsRegular() {
+			_, _ = fmt.Fprintf(warn, "warning: skipping %s: not a regular file\n", p)
 			return nil
 		}
 		rel, relErr := filepath.Rel(root, p)
@@ -77,6 +86,22 @@ func collectTrackDocuments(warn io.Writer, configDir string, track *core.Track) 
 	return docs
 }
 
+// trackDirNameError reports why the directory name a track would use
+// (slug, else ID) is not a single local path segment. Only containment is
+// checked, not the slug write rules: legacy names stay valid.
+func trackDirNameError(track *core.Track) error {
+	n := trackScaffoldDirName(track)
+	switch {
+	case n == "", n == ".", n == "..":
+		return fmt.Errorf("track directory name %q is not a valid path segment", n)
+	case strings.ContainsAny(n, "/\\\x00"):
+		return fmt.Errorf("track directory name %q must be a single path segment", n)
+	case !filepath.IsLocal(n):
+		return fmt.Errorf("track directory name %q escapes the tracks directory", n)
+	}
+	return nil
+}
+
 // validateTrackDocumentPath rejects document paths that are empty,
 // absolute, or reach outside the track directory.
 func validateTrackDocumentPath(p string) error {
@@ -102,6 +127,9 @@ func validateTrackDocumentPath(p string) error {
 // anything is written, so a hostile file cannot half-apply.
 func validateExportDocuments(tracks []*core.ExportedTrack) error {
 	for _, tr := range tracks {
+		if err := trackDirNameError(&tr.Track); err != nil {
+			return fmt.Errorf("track %s: %w", tr.ID, err)
+		}
 		for _, d := range tr.Documents {
 			if err := validateTrackDocumentPath(d.Path); err != nil {
 				return fmt.Errorf("track %s: %w", tr.ID, err)
@@ -119,24 +147,50 @@ func validateExportDocuments(tracks []*core.ExportedTrack) error {
 func writeTrackDocuments(
 	warn io.Writer, configDir string, track *core.Track, docs []core.TrackDocument, force bool,
 ) (written, skipped int, err error) {
-	root := trackDocsDir(configDir, track)
+	if err := trackDirNameError(track); err != nil {
+		return 0, len(docs), fmt.Errorf("track %s: %w", track.ID, err)
+	}
+	tracksRoot := filepath.Join(configDir, tracksDir())
+	if err := os.MkdirAll(tracksRoot, 0o755); err != nil { //nolint:gosec // G301: track dirs are project-shared, same mode as the scaffold
+		return 0, 0, fmt.Errorf("failed to create %s: %w", tracksRoot, err)
+	}
+	// Every read and write goes through the root, so a symlink in the
+	// target cannot take a document outside the tracks directory.
+	root, err := os.OpenRoot(tracksRoot)
+	if err != nil {
+		return 0, 0, fmt.Errorf("failed to open %s: %w", tracksRoot, err)
+	}
+	defer func() { _ = root.Close() }()
+
+	name := trackScaffoldDirName(track)
 	for _, d := range docs {
-		dest := filepath.Join(root, filepath.FromSlash(d.Path))
-		if existing, readErr := os.ReadFile(dest); readErr == nil {
+		rel := path.Join(name, d.Path)
+		shown := filepath.Join(tracksRoot, filepath.FromSlash(rel))
+		existing, readErr := root.ReadFile(rel)
+		switch {
+		case readErr == nil:
 			if bytes.Equal(existing, []byte(d.Content)) {
 				continue
 			}
 			if !force {
-				_, _ = fmt.Fprintf(warn, "warning: skipping %s: exists with different content (use --force to overwrite)\n", dest)
+				_, _ = fmt.Fprintf(warn, "warning: skipping %s: exists with different content (use --force to overwrite)\n", shown)
 				skipped++
 				continue
 			}
+		case !errors.Is(readErr, fs.ErrNotExist):
+			_, _ = fmt.Fprintf(warn, "warning: skipping %s: %v\n", shown, readErr)
+			skipped++
+			continue
 		}
-		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil { //nolint:gosec // G301: track dirs are project-shared, same mode as the scaffold
-			return written, skipped, fmt.Errorf("failed to create %s: %w", filepath.Dir(dest), err)
+		if mkErr := root.MkdirAll(path.Dir(rel), 0o755); mkErr != nil {
+			_, _ = fmt.Fprintf(warn, "warning: skipping %s: %v\n", shown, mkErr)
+			skipped++
+			continue
 		}
-		if err := os.WriteFile(dest, []byte(d.Content), 0o644); err != nil { //nolint:gosec // G306: same mode as scaffolded track files
-			return written, skipped, fmt.Errorf("failed to write %s: %w", dest, err)
+		if wErr := root.WriteFile(rel, []byte(d.Content), 0o644); wErr != nil {
+			_, _ = fmt.Fprintf(warn, "warning: skipping %s: %v\n", shown, wErr)
+			skipped++
+			continue
 		}
 		written++
 	}

@@ -34,6 +34,15 @@ func runProjectCmd(t *testing.T, args ...string) (string, error) {
 	if dry != "" {
 		full = append(full, dry)
 	}
+	if len(args) > 0 && args[0] == "import" {
+		forced := false
+		for _, a := range args {
+			forced = forced || a == "--force"
+		}
+		if !forced {
+			full = append(full, "--force=false")
+		}
+	}
 	cmd.SetArgs(full)
 	err := cmd.Execute()
 	return buf.String(), err

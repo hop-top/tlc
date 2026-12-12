@@ -205,12 +205,18 @@ var ProjectImportCmd = &cobra.Command{
 					"warning: no project config dir; not restoring %d document(s) of track %s\n",
 					len(et.Documents), track.ID)
 			}
-			if configDir != "" {
-				repointTrackPlans(track, trackDocsDir(configDir, track), et.Documents)
-			}
 			existing, err := s.GetTrack(ctx, track.ID)
 			if err != nil {
 				return fmt.Errorf("failed to check track %s: %w", track.ID, err)
+			}
+			// The row keeps its stored slug when it already exists (update
+			// never renames), so documents and plan paths follow that slug.
+			target := track
+			if existing != nil {
+				target = existing
+			}
+			if configDir != "" && trackDirNameError(target) == nil {
+				repointTrackPlans(track, trackDocsDir(configDir, target), et.Documents)
 			}
 			switch {
 			case existing == nil:
@@ -229,12 +235,6 @@ var ProjectImportCmd = &cobra.Command{
 
 			if configDir == "" || len(et.Documents) == 0 {
 				continue
-			}
-			// Directory name follows the track as stored here: an existing
-			// track keeps its own slug.
-			target := track
-			if existing != nil {
-				target = existing
 			}
 			w, sk, err := writeTrackDocuments(cmd.ErrOrStderr(), configDir, target, et.Documents, projectImportForce)
 			if err != nil {
