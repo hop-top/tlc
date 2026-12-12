@@ -244,6 +244,12 @@ var ProjectImportCmd = &cobra.Command{
 			docsSkipped += sk
 		}
 
+		if configDir != "" {
+			if err := restoreTracksRegistry(ctx, cmd.ErrOrStderr(), s, configDir); err != nil {
+				return err
+			}
+		}
+
 		var created, skipped, updated int
 		for _, task := range export.Tasks {
 			existing, err := s.GetTask(ctx, task.ID)
