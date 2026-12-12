@@ -74,7 +74,7 @@ var ProjectExportCmd = &cobra.Command{
 			if err != nil {
 				return fmt.Errorf("failed to get logs for %s: %w", t.ID, err)
 			}
-			allLogs = append(allLogs, logs...)
+			allLogs = append(allLogs, logsOldestFirst(logs)...)
 		}
 
 		projectID := ""
@@ -274,7 +274,7 @@ var ProjectImportCmd = &cobra.Command{
 		}
 
 		var logsImported int
-		for _, entry := range export.Logs {
+		for _, entry := range orderLogsForImport(export.Logs) {
 			if err := s.AddLog(ctx, entry); err != nil {
 				return fmt.Errorf("failed to import log for %s: %w", entry.TaskID, err)
 			}
