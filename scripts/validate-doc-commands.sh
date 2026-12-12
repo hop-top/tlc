@@ -64,6 +64,7 @@ check "tlc label"        $TLC label
 check "tlc project"      $TLC project
 check "tlc project export" $TLC project export
 check_flag "project import --force" $TLC project import --force
+check_flag "init --from-export" $TLC init --from-export
 check "tlc sync"         $TLC sync
 check "tlc tag"          $TLC tag
 check "tlc tui"          $TLC tui

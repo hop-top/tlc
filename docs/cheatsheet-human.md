@@ -35,6 +35,18 @@ files over 1 MiB are skipped with a warning. Import writes them under the target
 directory, re-points `meta.plans` entries, and skips a file whose content differs
 (`--force` overwrites). Files without `tracks`, `sequences` or `documents` still import.
 
+The file also carries `config`: the project's own `config.yaml`, as written. Rebuild a project
+from the file alone:
+
+```bash
+tlc init --from-export project.yaml          # config from the file; flags beat the file, the file beats defaults
+tlc init --force --from-export project.yaml  # replace an existing config
+tlc project import project.yaml              # then load the data
+```
+
+`storage.db_path` is applied as written: a relative path stays relative. Import warns when the
+current `project.id` or `storage.*` differ from the file's, or when no project config exists.
+
 ---
 
 ## Create
