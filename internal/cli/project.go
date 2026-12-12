@@ -156,7 +156,8 @@ var ProjectImportCmd = &cobra.Command{
 		"Track documents are written under the tracks directory and meta.plans paths are " +
 		"re-pointed there; tracks/tracks.md is rebuilt from the track rows. Log entries are inserted " +
 		"oldest first so log ids ascend in time order. Skips existing task, track and document files that differ unless " +
-		"--force is set.",
+		"--force is set. Refuses a file whose project_id differs from the current project's, " +
+		"before writing anything.",
 	Annotations: map[string]string{
 		"kit/side-effect": "write-local",
 		"kit/idempotent":  "yes",
@@ -191,6 +192,10 @@ var ProjectImportCmd = &cobra.Command{
 		// Reject escaping document paths before anything is written.
 		if err := validateExportDocuments(export.Tracks); err != nil {
 			return output.UsageError(fmt.Sprintf("project import: %v", err))
+		}
+
+		if err := checkExportProjectID(args[0], &export); err != nil {
+			return err
 		}
 
 		if dryRunSkipsWrite(cmd) {

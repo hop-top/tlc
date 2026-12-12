@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/spf13/viper"
 	"gopkg.in/yaml.v3"
@@ -358,14 +360,6 @@ func TestProjectImportConfigWarnings(t *testing.T) {
 			wantNone: []string{"project.id"},
 		},
 		{
-			name:    "project id differs",
-			current: strings.Replace(same, "id: acme/widgets", "id: other/thing", 1),
-			file:    same,
-			wantAll: []string{"warning", "project.id", "other/thing", "acme/widgets",
-				"tlc init --force --from-export "},
-			wantNone: []string{"storage."},
-		},
-		{
 			name:     "configs agree",
 			current:  same,
 			file:     same,
@@ -431,6 +425,78 @@ func TestProjectExportKeepsEveryConfigKey(t *testing.T) {
 		cfg, _ := got["config"].(map[string]any)
 		if _, ok := cfg["sync"]; !ok {
 			t.Fatalf("sync section dropped: %#v", cfg)
+		}
+	})
+}
+
+// importIDFixture is an export of project fileID carrying a track with a
+// document, a task and a log entry.
+func importIDFixture(t *testing.T, fileID string, withConfig bool) (string, core.Track) {
+	t.Helper()
+	now := time.Now().UTC()
+	tr := docTrackRow(core.NewTrackID(), "id-track")
+	tid := tr.ID
+	task := &core.Task{
+		ID: core.NewTaskID(), Seq: 1, Title: "t", Status: core.StatusTodo,
+		TrackID: &tid, CreatedAt: now, UpdatedAt: now, Meta: map[string]interface{}{},
+		ProjectID: &fileID,
+	}
+	tr.ProjectID = &fileID
+	exp := core.ProjectExport{
+		Version: "1", ProjectID: fileID,
+		Tasks:  []*core.Task{task},
+		Tracks: []*core.ExportedTrack{{Track: tr, Documents: []core.TrackDocument{{Path: "plan.md", Content: "x"}}}},
+		Logs:   []*core.LogEntry{{TaskID: task.ID, Action: "create", Timestamp: now}},
+	}
+	if withConfig {
+		exp.Config = configMap(t, sourceConfigYAML)
+	}
+	return writeExportFile(t, exp), tr
+}
+
+func TestProjectImportRefusesOtherProjectID(t *testing.T) {
+	for _, withConfig := range []bool{true, false} {
+		name := "with config"
+		if !withConfig {
+			name = "old format"
+		}
+		t.Run(name, func(t *testing.T) {
+			withTestLock(func() {
+				useProjectDir(t, t.TempDir(), sourceConfigYAML) // project acme/widgets
+				file, tr := importIDFixture(t, "other/project", withConfig)
+				out, err := runProjectCmd(t, "import", file)
+				if !isUsageErr(err) {
+					t.Fatalf("want usage error, got %v\n%s", err, out)
+				}
+				for _, w := range []string{"other/project", "acme/widgets", "tlc init --force --from-export " + file} {
+					if !strings.Contains(err.Error(), w) {
+						t.Errorf("error lacks %q: %v", w, err)
+					}
+				}
+				s, serr := getStorageRaw()
+				if serr != nil {
+					t.Fatal(serr)
+				}
+				defer func() { _ = s.Close() }()
+				tasks, _ := s.ListTasks(context.Background(), core.Query{Limit: 10, IncludeArchived: true}) //nolint:errcheck // asserted by length
+				tracks, _ := s.ListTracks(context.Background(), core.TrackQuery{})                          //nolint:errcheck // asserted by length
+				if len(tasks) != 0 || len(tracks) != 0 {
+					t.Fatalf("rows written: %d tasks, %d tracks", len(tasks), len(tracks))
+				}
+				if _, statErr := os.Stat(trackDocsDir(resolveConfigDir(), &tr)); statErr == nil {
+					t.Fatal("track directory written")
+				}
+			})
+		})
+	}
+}
+
+func TestProjectImportSameProjectIDStillImports(t *testing.T) {
+	withTestLock(func() {
+		useProjectDir(t, t.TempDir(), sourceConfigYAML)
+		file, _ := importIDFixture(t, "acme/widgets", true)
+		if out, err := runProjectCmd(t, "import", file); err != nil {
+			t.Fatalf("import: %v\n%s", err, out)
 		}
 	})
 }
