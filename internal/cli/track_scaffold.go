@@ -214,7 +214,7 @@ func updateTracksRegistry(w io.Writer, track *core.Track, configDir string) {
 
 	// Create registry with header if missing.
 	if _, err := os.Stat(registryPath); os.IsNotExist(err) {
-		if err := os.WriteFile(registryPath, []byte(tracksRegistryHeader), 0o644); err != nil {
+		if err := os.WriteFile(registryPath, []byte(tracksRegistryHeader), 0o644); err != nil { //nolint:gosec // G306: the registry is project-shared, same mode as the scaffold files
 			_, _ = fmt.Fprintf(w, "  Warning: could not create tracks.md: %v\n", err)
 			return
 		}
