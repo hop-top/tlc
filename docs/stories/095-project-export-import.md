@@ -142,13 +142,20 @@ was produced.
     sequences and config equal the source's and the database file sits
     where the config says.
 
-18. **Given** an export that carries `config`, **When** I import and the
-    current `project.id` or any `storage.*` key differs, **Then** one
-    warning per differing key names both values on stderr, followed by the
-    hint `tlc init --force --from-export <file>`; with no project config
+18. **Given** an export that carries `config`, **When** I import and any
+    `storage.*` key of the current config differs, **Then** one warning per
+    differing key names both values on stderr, followed by the hint `tlc init --force --from-export <file>`; with no project config
     in the directory, one warning and the hint `tlc init --from-export
     <file>`. The import proceeds either way. No warning when the configs
     agree on those keys or the file has no `config`.
+
+19. **Given** an export (old format included) whose top-level `project_id`
+    differs from the id of the project I run in, both being non-empty,
+    **When** I import (also with `--dry-run`), **Then** it is refused with a
+    usage error naming both ids and the hint
+    `tlc init --force --from-export <file>`, before any row or file is
+    written. With no project resolved or an empty id, import behaves as
+    before.
 
 ## Tests
 
@@ -158,7 +165,7 @@ was produced.
 - `internal/cli/project_export_logs_test.go` - log order round trip (YAML and JSON), old newest-first layout, entries without ids, export order
 - `internal/cli/project_import_registry_test.go` - `tracks.md` restore, existing file kept, re-import, dry run, symlink escape, no config dir
 - `internal/cli/project_export_safety_test.go` - hostile directory names, symlink escapes, non-regular entries, legacy slugs, stored-slug precedence
-- `internal/cli/project_export_config_test.go` - config in the export, `init --from-export`, recovery round trip, import warnings
+- `internal/cli/project_export_config_test.go` - config in the export, `init --from-export`, recovery round trip, import warnings, project id refusal
 
 ### Unit
 - `internal/cli/project_export_tracks_test.go::TestProjectImportCountersNeverLowered` - counter raising (`RaiseSequences`)
@@ -187,3 +194,4 @@ was produced.
 | 16 | Bad file is a usage error, nothing written | `TestInitFromExportBadFilesAreUsageErrorsAndWriteNothing` | COVERED |
 | 17 | Recovery round trip | `TestProjectConfigRoundTripRecovery` | COVERED |
 | 18 | Import warns on config mismatch | `TestProjectImportConfigWarnings` | COVERED |
+| 19 | Import refuses another project id, nothing written | `TestProjectImportRefusesOtherProjectID`, `TestProjectImportSameProjectIDStillImports` | COVERED |

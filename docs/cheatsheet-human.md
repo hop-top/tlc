@@ -44,8 +44,9 @@ tlc init --force --from-export project.yaml  # replace an existing config
 tlc project import project.yaml              # then load the data
 ```
 
-`storage.db_path` is applied as written: a relative path stays relative. Import warns when the
-current `project.id` or `storage.*` differ from the file's, or when no project config exists.
+`storage.db_path` is applied as written: a relative path stays relative. Import refuses a file whose
+`project_id` differs from the current project's (nothing written) and warns when `storage.*`
+differs or no project config exists.
 
 ---
 
