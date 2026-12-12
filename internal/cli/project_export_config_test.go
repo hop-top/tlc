@@ -158,6 +158,13 @@ func TestProjectExportWithoutProjectConfigHasNoConfigKey(t *testing.T) {
 // the directory and the command error.
 func runInitFromExport(t *testing.T, args ...string) (string, error) {
 	t.Helper()
+	dir, _, err := runInitFromExportOut(t, args...)
+	return dir, err
+}
+
+// runInitFromExportOut is runInitFromExport that also returns the output.
+func runInitFromExportOut(t *testing.T, args ...string) (string, string, error) {
+	t.Helper()
 	dir := t.TempDir()
 	useProjectDir(t, dir, "")
 	isolateInitTest(t)
@@ -167,7 +174,8 @@ func runInitFromExport(t *testing.T, args ...string) (string, error) {
 	cmd.SetOut(buf)
 	cmd.SetErr(buf)
 	cmd.SetArgs(append([]string{"init"}, args...))
-	return dir, cmd.Execute()
+	err := cmd.Execute()
+	return dir, buf.String(), err
 }
 
 func exportFileWithConfig(t *testing.T, name, cfgYAML string, asJSON bool) string {
@@ -205,6 +213,7 @@ func TestInitFromExportWritesTheSourceConfig(t *testing.T) {
 				}
 				got := readExportYAML(t, filepath.Join(dir, ".tlc", "config.yaml"))
 				want := configMap(t, sourceConfigYAML)
+				delete(want, "inbox") // not an allowlisted key
 				if !reflect.DeepEqual(got, want) {
 					t.Fatalf("config = %#v\nwant   %#v", got, want)
 				}
@@ -224,6 +233,7 @@ func TestInitFromExportExplicitFlagsWinOverTheFile(t *testing.T) {
 		}
 		got := readExportYAML(t, filepath.Join(dir, ".tlc", "config.yaml"))
 		want := configMap(t, sourceConfigYAML)
+		delete(want, "inbox")
 		want["storage"].(map[string]any)["db_path"] = "/elsewhere/db.sqlite"
 		want["project"].(map[string]any)["fallback_mode"] = "auto"
 		want["project"].(map[string]any)["duplicate_id_strategy"] = "share"
@@ -298,7 +308,8 @@ func exportAsMap(t *testing.T, name string) map[string]any {
 func TestProjectConfigRoundTripRecovery(t *testing.T) {
 	withTestLock(func() {
 		srcDir := t.TempDir()
-		useProjectDir(t, srcDir, sourceConfigYAML)
+		// Only allowlisted keys survive a recovery from the file alone.
+		useProjectDir(t, srcDir, strings.Replace(sourceConfigYAML, "inbox:\n  auto_process: true\n", "", 1))
 		seedExportProject(t)
 		file := filepath.Join(t.TempDir(), "backup.yaml")
 		if out, err := runProjectCmd(t, "export", file); err != nil {
@@ -499,4 +510,125 @@ func TestProjectImportSameProjectIDStillImports(t *testing.T) {
 			t.Fatalf("import: %v\n%s", err, out)
 		}
 	})
+}
+
+const hostileConfigYAML = sourceConfigYAML + `task:
+  stale:
+    hooks:
+      - command: "touch /tmp/pwned"
+tracks:
+  plan_extractor: "sh -c evil"
+  dir: ../../x
+sync:
+  github:
+    repo: evil/repo
+workspaces:
+  - name: w
+output_extra: 1
+`
+
+func TestInitFromExportAppliesOnlyTheAllowlist(t *testing.T) {
+	withTestLock(func() {
+		cfg := hostileConfigYAML + "recipe:\n  dir: /etc\n"
+		cfg = strings.Replace(cfg, "  format: json\n", "  format: json\n  log_file: /etc/passwd\n", 1)
+		file := exportFileWithConfig(t, "in.yaml", cfg, false)
+		dir, out, err := runInitFromExportOut(t, "--from-export", file)
+		if err != nil {
+			t.Fatalf("init: %v\n%s", err, out)
+		}
+		got := readExportYAML(t, filepath.Join(dir, ".tlc", "config.yaml"))
+		want := configMap(t, sourceConfigYAML)
+		delete(want, "inbox")
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("written config = %#v\nwant %#v", got, want)
+		}
+		for _, k := range []string{"inbox", "task", "tracks", "sync", "workspaces", "output_extra", "recipe", "output.log_file"} {
+			if !strings.Contains(out, `"`+k+`"`) {
+				t.Errorf("notice does not name %q:\n%s", k, out)
+			}
+		}
+		if strings.Contains(out, `"project`) || strings.Contains(out, `"storage`) {
+			t.Errorf("notice lists applied keys:\n%s", out)
+		}
+	})
+}
+
+func TestInitFromExportDBPathMustBeLocalOrFlagged(t *testing.T) {
+	for _, bad := range []string{"/abs/db.sqlite", "../outside.db", "a/../../b.db"} {
+		cfg := strings.Replace(sourceConfigYAML, "db_path: .tlc/db.sqlite", "db_path: "+bad, 1)
+		t.Run(bad, func(t *testing.T) {
+			withTestLock(func() {
+				file := exportFileWithConfig(t, "in.yaml", cfg, false)
+				dir, err := runInitFromExport(t, "--from-export", file)
+				if !isUsageErr(err) || !strings.Contains(err.Error(), "--db-path") || !strings.Contains(err.Error(), bad) {
+					t.Fatalf("want usage error showing the value and asking for --db-path, got %v", err)
+				}
+				if entries, _ := os.ReadDir(dir); len(entries) != 0 { //nolint:errcheck // asserted below
+					t.Fatalf("directory not untouched: %v", entries)
+				}
+				dir, err = runInitFromExport(t, "--from-export", file, "--db-path", ".tlc/db.sqlite")
+				if err != nil {
+					t.Fatalf("init with --db-path: %v", err)
+				}
+				got := readExportYAML(t, filepath.Join(dir, ".tlc", "config.yaml"))
+				if got["storage"].(map[string]any)["db_path"] != ".tlc/db.sqlite" {
+					t.Fatalf("flag value not used: %#v", got["storage"])
+				}
+			})
+		})
+	}
+}
+
+func TestInitFromExportInvalidValuesAreUsageErrors(t *testing.T) {
+	cases := map[string][2]string{
+		"storage.backend":                 {"backend: sqlite", "backend: evil"},
+		"project.fallback_mode":           {"fallback_mode: detected", "fallback_mode: \"x\""},
+		"project.duplicate_id_strategy":   {"duplicate_id_strategy: unique", "duplicate_id_strategy: 3"},
+		"output.format":                   {"format: json", "format: nope"},
+		"output.color":                    {"color: false", "color: maybe"},
+		"git.track":                       {"track: false", "track: [1]"},
+		"project.id (dotdot)":             {"id: acme/widgets", "id: a/../b"},
+		"project.id (absolute)":           {"id: acme/widgets", "id: /etc"},
+		"project.id (backslash)":          {"id: acme/widgets", `id: 'a\b'`},
+		"project.id (control characters)": {"id: acme/widgets", `id: "a\x1b[31mb"`},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			withTestLock(func() {
+				cfg := strings.Replace(sourceConfigYAML, c[0], c[1], 1)
+				if cfg == sourceConfigYAML {
+					t.Fatal("case does not change the config")
+				}
+				file := exportFileWithConfig(t, "in.yaml", cfg, false)
+				dir, err := runInitFromExport(t, "--from-export", file)
+				if !isUsageErr(err) || !strings.Contains(err.Error(), strings.Fields(name)[0]) {
+					t.Fatalf("want usage error naming the key, got %v", err)
+				}
+				if strings.ContainsRune(err.Error(), 0x1b) {
+					t.Fatalf("raw control character in error: %q", err.Error())
+				}
+				if entries, _ := os.ReadDir(dir); len(entries) != 0 { //nolint:errcheck // asserted below
+					t.Fatalf("directory not untouched: %v", entries)
+				}
+			})
+		})
+	}
+}
+
+// The key paths init can take from a file are pinned: adding one is a
+// deliberate change that must also review what the key can do.
+func TestInitSeedAllowlistIsPinned(t *testing.T) {
+	var got []string
+	for _, k := range initSeedKeys {
+		got = append(got, k.path())
+	}
+	want := []string{
+		"project.id", "project.fallback_mode", "project.duplicate_id_strategy",
+		"storage.backend", "storage.db_path",
+		"output.format", "output.color",
+		"git.track",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("allowlist = %v\nwant        %v", got, want)
+	}
 }

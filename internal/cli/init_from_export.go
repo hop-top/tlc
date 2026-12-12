@@ -3,6 +3,9 @@ package cli
 import (
 	"fmt"
 	"os"
+	"path/filepath"
+	"sort"
+	"strings"
 
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
@@ -14,19 +17,101 @@ const initFromExportFlag = "from-export"
 
 // addInitFromExportFlag registers --from-export on an init command.
 func addInitFromExportFlag(cmd *cobra.Command) {
-	cmd.Flags().String(initFromExportFlag, "", "Create the project config from the config of an export file "+
-		"(YAML or JSON); explicit flags win over the file, the file over defaults; "+
-		"storage.db_path is applied as written, relative stays relative")
+	cmd.Flags().String(initFromExportFlag, "", "Seed the project config from an export file (YAML or JSON). Only project.id, "+
+		"project.fallback_mode, project.duplicate_id_strategy, storage.backend, storage.db_path, "+
+		"output.format, output.color and git.track are taken from it; every other key is listed as "+
+		"not applied. Explicit flags win over the file, the file over defaults. storage.db_path "+
+		"is used only when relative and inside the project; otherwise pass --db-path")
 }
 
-// initSeed is the project config carried by an export file.
+// seedKey is one config key init takes from an export file.
+type seedKey struct {
+	section, key string
+	valid        func(v any) error
+}
+
+func (k seedKey) path() string { return k.section + "." + k.key }
+
+// initSeedKeys is the closed set of keys `init --from-export` takes from a
+// file. The file is untrusted input and a project config can hold keys
+// that run commands (task.stale.hooks, tracks.plan_extractor), reach
+// outside systems (sync, workspaces) or move where tlc writes (tracks.dir,
+// recipe.dir, output.log_file, task.todo_file, ...). Only the settings
+// init writes itself are taken, each validated; nothing else is ever
+// written, whatever the file holds. Adding a key here is a deliberate,
+// reviewed change.
+var initSeedKeys = []seedKey{
+	{"project", "id", validProjectID},
+	{"project", "fallback_mode", oneOf("auto", "detected", "prompt")},
+	{"project", "duplicate_id_strategy", oneOf("share", "unique", "prompt")},
+	{"storage", "backend", oneOf("local", "sqlite")},
+	{"storage", "db_path", validDBPath},
+	{"output", "format", oneOf("table", "json", "yaml", "tls", "summary", "counters", "vtodo")},
+	{"output", "color", isBool},
+	{"git", "track", isBool},
+}
+
+func oneOf(allowed ...string) func(any) error {
+	return func(v any) error {
+		s, ok := v.(string)
+		if ok {
+			for _, a := range allowed {
+				if s == a {
+					return nil
+				}
+			}
+		}
+		return fmt.Errorf("%q is not one of %s", fmt.Sprint(v), strings.Join(allowed, ", "))
+	}
+}
+
+func isBool(v any) error {
+	if _, ok := v.(bool); !ok {
+		return fmt.Errorf("%q is not a boolean", fmt.Sprint(v))
+	}
+	return nil
+}
+
+func validProjectID(v any) error {
+	s, ok := v.(string)
+	if !ok || s == "" || len(s) > 255 {
+		return fmt.Errorf("%q is not a project id", fmt.Sprint(v))
+	}
+	if strings.HasPrefix(s, "/") || strings.Contains(s, `\`) {
+		return fmt.Errorf("%q is not a project id", s)
+	}
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f {
+			return fmt.Errorf("%q is not a project id", s)
+		}
+	}
+	for _, seg := range strings.Split(s, "/") {
+		if seg == ".." {
+			return fmt.Errorf("%q is not a project id", s)
+		}
+	}
+	return nil
+}
+
+func validDBPath(v any) error {
+	s, ok := v.(string)
+	if !ok || s == "" || !filepath.IsLocal(s) {
+		return fmt.Errorf("%q is not a relative path inside the project", fmt.Sprint(v))
+	}
+	return nil
+}
+
+// initSeed holds the allowlisted, validated values of an export's config
+// and the key paths that were left out.
 type initSeed struct {
-	cfg map[string]any
+	values  map[[2]string]any
+	skipped []string
 }
 
 // loadInitSeed reads the export named by --from-export. It returns nil when
-// the flag is unset. A file that cannot be read, is not an export or has no
-// config is a usage error; callers run it before writing anything.
+// the flag is unset. A file that cannot be read, is not an export, has no
+// config or carries an invalid allowlisted value is a usage error; callers
+// run it before writing anything.
 func loadInitSeed(cmd *cobra.Command) (*initSeed, error) {
 	path, err := cmd.Flags().GetString(initFromExportFlag)
 	if err != nil || path == "" {
@@ -43,7 +128,50 @@ func loadInitSeed(cmd *cobra.Command) (*initSeed, error) {
 	if len(exp.Config) == 0 {
 		return nil, output.UsageError(fmt.Sprintf("init: --from-export: %s has no config (exported before configs were included)", path))
 	}
-	return &initSeed{cfg: normalizeConfigValue(exp.Config).(map[string]any)}, nil //nolint:forcetypeassert // map in, map out
+	cfg, _ := normalizeConfigValue(exp.Config).(map[string]any)
+
+	seed := &initSeed{values: map[[2]string]any{}}
+	taken := map[string]map[string]bool{}
+	for _, k := range initSeedKeys {
+		if taken[k.section] == nil {
+			taken[k.section] = map[string]bool{}
+		}
+		taken[k.section][k.key] = true
+		v, ok := configLookup(cfg, k.section, k.key)
+		if !ok || v == nil {
+			continue
+		}
+		if err := k.valid(v); err != nil {
+			if k.key == "db_path" {
+				if cmd.Flags().Changed("db-path") {
+					continue // the flag decides; the file's value is not used
+				}
+				return nil, output.UsageError(fmt.Sprintf(
+					"init: --from-export: storage.db_path %s; pass --db-path to say where the database lives", err))
+			}
+			return nil, output.UsageError(fmt.Sprintf("init: --from-export: %s: %v", k.path(), err))
+		}
+		seed.values[[2]string{k.section, k.key}] = v
+	}
+
+	for name, v := range cfg {
+		if name == "version" { // init writes its own
+			continue
+		}
+		keys, isSection := taken[name]
+		sub, isMap := v.(map[string]any)
+		if !isSection || !isMap {
+			seed.skipped = append(seed.skipped, name)
+			continue
+		}
+		for sk := range sub {
+			if !keys[sk] {
+				seed.skipped = append(seed.skipped, name+"."+sk)
+			}
+		}
+	}
+	sort.Strings(seed.skipped)
+	return seed, nil
 }
 
 // projectID is the project id the file carries, or fallback.
@@ -51,10 +179,8 @@ func (s *initSeed) projectID(fallback string) string {
 	if s == nil {
 		return fallback
 	}
-	if id, ok := configLookup(s.cfg, "project", "id"); ok {
-		if str, isStr := id.(string); isStr && str != "" {
-			return str
-		}
+	if id, ok := s.values[[2]string{"project", "id"}].(string); ok {
+		return id
 	}
 	return fallback
 }
@@ -68,14 +194,21 @@ var initFlagKeys = map[string][2]string{
 	"duplicate-id-strategy": {"project", "duplicate_id_strategy"},
 }
 
-// apply builds the final config: the file's values over defaults, then the
-// explicitly passed flags over both. project.id stays the one init settled
-// on, which already follows the file.
+// apply builds the final config from init's defaults plus the file's
+// allowlisted values, then the explicitly passed flags over both. It lists
+// the keys it did not take on stderr. project.id stays the one init
+// settled on, which already follows the file.
 func (s *initSeed) apply(cmd *cobra.Command, defaults map[string]interface{}) map[string]interface{} {
 	if s == nil {
 		return defaults
 	}
-	out := mergeConfigMaps(defaults, s.cfg)
+	out := make(map[string]any, len(defaults))
+	for k, v := range defaults {
+		out[k] = v
+	}
+	for key, v := range s.values {
+		setConfigKey(out, key[0], key[1], v)
+	}
 	for flag, key := range initFlagKeys {
 		if !cmd.Flags().Changed(flag) {
 			continue
@@ -87,24 +220,12 @@ func (s *initSeed) apply(cmd *cobra.Command, defaults map[string]interface{}) ma
 	if id, ok := configLookup(defaults, "project", "id"); ok {
 		setConfigKey(out, "project", "id", id)
 	}
-	return out
-}
-
-// mergeConfigMaps returns base with every key of over laid on top,
-// descending into mappings present on both sides.
-func mergeConfigMaps(base, over map[string]any) map[string]any {
-	out := make(map[string]any, len(base)+len(over))
-	for k, v := range base {
-		out[k] = v
-	}
-	for k, v := range over {
-		bm, baseIsMap := out[k].(map[string]interface{})
-		om, overIsMap := v.(map[string]any)
-		if baseIsMap && overIsMap {
-			out[k] = mergeConfigMaps(bm, om)
-			continue
+	if len(s.skipped) > 0 {
+		w := cmd.ErrOrStderr()
+		_, _ = fmt.Fprintln(w, "notice: not applied from the export (copy by hand if the file is trusted):")
+		for _, k := range s.skipped {
+			_, _ = fmt.Fprintf(w, "  %q\n", k)
 		}
-		out[k] = v
 	}
 	return out
 }
