@@ -32,7 +32,7 @@ var ProjectExportCmd = &cobra.Command{
 	Long: "Export all tasks, tracks (every status, archived included), logs and the " +
 		"task and track sequence counters to a YAML or JSON file. Each track also carries " +
 		"the UTF-8 files (up to 1 MiB) in its directory as documents; others are skipped with a " +
-		"warning. Writes to stdout if no file is specified.",
+		"warning. Each task's log entries are written oldest first. Writes to stdout if no file is specified.",
 	Annotations: map[string]string{
 		"kit/side-effect": "write-local",
 		"kit/idempotent":  "yes",
@@ -152,7 +152,8 @@ var ProjectImportCmd = &cobra.Command{
 	Long: "Import tasks, tracks and logs from a YAML or JSON export, keeping track IDs and " +
 		"raising the task and track sequence counters past the imported values. " +
 		"Track documents are written under the tracks directory and meta.plans paths are " +
-		"re-pointed there. Skips existing task, track and document files that differ unless " +
+		"re-pointed there; tracks/tracks.md is rebuilt from the track rows. Log entries are inserted " +
+		"oldest first so log ids ascend in time order. Skips existing task, track and document files that differ unless " +
 		"--force is set.",
 	Annotations: map[string]string{
 		"kit/side-effect": "write-local",

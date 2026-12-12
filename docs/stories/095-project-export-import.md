@@ -29,7 +29,9 @@ was produced.
    (`--format yaml|json`), **Then** the file carries `tasks`, `tracks`
    (every persisted field), `logs` and `sequences` (`next_task`,
    `next_track`) with the same structure in YAML and JSON, and the summary
-   reports tasks, tracks and logs.
+   reports tasks, tracks and logs. Each task's log entries are listed
+   oldest first (ascending id). `tracks/tracks.md` is not carried; import
+   rebuilds it.
 
 2. **Given** a track directory holding regular files, **When** I export,
    **Then** each track carries `documents`: the path relative to the track
@@ -52,6 +54,14 @@ was produced.
    with their original IDs, every task `track_id` resolves, and the next
    created task and track continue after the highest imported sequence.
 
+5a. **Given** a file with log entries, **When** I import, **Then** each
+   task's entries are inserted oldest first (by their original `id`, or by
+   `timestamp` when an entry has none; file order breaks ties), so
+   ascending log id in the target reproduces the source order. This holds
+   for files written before export listed entries oldest first. Original
+   log ids are not kept; the target allocates new ones. Importing the same
+   file again appends its entries again.
+
 6. **Given** counters already higher than the file's, **When** I import,
    **Then** counters are only raised, never lowered.
 
@@ -59,6 +69,17 @@ was produced.
    written under the tracks directory (directories created as needed) and
    `meta.plans` entries that pointed into the source track directory point
    at the same file in the target.
+
+7a. **Given** a project config dir and tracks in the database, **When** I
+    import (not `--dry-run`), **Then** `tracks/tracks.md` is created when
+    absent, with the header and one row per track of the project (every
+    status, display-sequence order, current status), in the format
+    `track create` writes. When it exists, only rows for tracks whose
+    directory link it does not mention are appended; existing lines are
+    never rewritten, reordered or removed, also under `--force`, and a
+    second import adds nothing. A `tracks.md` that is a symlink out of the
+    tracks directory is skipped with one warning and the import continues.
+    Without a config dir nothing is written and no extra warning appears.
 
 8. **Given** a task, track or document file that already exists with
    different content, **When** I import without `--force`, **Then** it is
@@ -98,6 +119,8 @@ was produced.
 ### E2E
 - `internal/cli/project_export_tracks_test.go` - round trip (YAML and JSON), counters, old-format file, dry run
 - `internal/cli/project_export_documents_test.go` - document round trip, skipped files, path escapes, conflicts
+- `internal/cli/project_export_logs_test.go` - log order round trip (YAML and JSON), old newest-first layout, entries without ids, export order
+- `internal/cli/project_import_registry_test.go` - `tracks.md` restore, existing file kept, re-import, dry run, symlink escape, no config dir
 - `internal/cli/project_export_safety_test.go` - hostile directory names, symlink escapes, non-regular entries, legacy slugs, stored-slug precedence
 
 ### Unit
@@ -112,8 +135,10 @@ was produced.
 | 3 | Skipped files warned | `TestProjectExportSkipsUnreadableDocuments`, `TestProjectExportWarnsOnNonRegularEntries` | COVERED |
 | 4 | Unsafe name exports no documents | `TestProjectExportSkipsUnsafeTrackDirName` | COVERED |
 | 5 | Tracks first, IDs and counters | `TestProjectExportImportRoundTripTracks` | COVERED |
+| 5a | Log order after import | `TestProjectExportImportKeepsLogOrder`, `TestProjectImportOldLayoutLogOrder`, `TestProjectImportLogsWithoutIDsOrderByTimestamp`, `TestProjectExportLogsAscending` | COVERED |
 | 6 | Counters never lowered | `TestProjectImportCountersNeverLowered` | COVERED |
 | 7 | Documents and plan paths | `TestProjectExportImportTrackDocuments` | COVERED |
+| 7a | `tracks.md` rebuilt | `TestProjectImportRestoresTracksRegistry`, `TestProjectImportKeepsExistingTracksRegistry`, `TestProjectImportDryRunSkipsTracksRegistry`, `TestProjectImportTracksRegistrySymlinkEscape`, `TestProjectImportNoConfigDirSkipsTracksRegistry` | COVERED |
 | 8 | Skip unless `--force` | `TestProjectImportDocumentConflictSkipsUnlessForce` | COVERED |
 | 9 | Stored slug wins | `TestProjectImportExistingTrackDifferentSlug` | COVERED |
 | 10 | Old files import | `TestProjectImportOldFormat` | COVERED |
