@@ -21,6 +21,16 @@ tlc -c /path/to/.tlc/config.yaml task list   # target another project
 tlc project list                             # list registered projects
 ```
 
+### Move a project between databases
+
+```bash
+tlc project export project.yaml              # tasks, tracks (all statuses), logs, sequence counters
+tlc project import project.yaml              # tracks first, original IDs kept; counters only rise
+tlc project import project.yaml --force      # overwrite tasks and tracks already present
+```
+
+Files without `tracks` or `sequences` (older exports) still import.
+
 ---
 
 ## Create
