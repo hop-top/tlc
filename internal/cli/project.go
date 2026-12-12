@@ -12,6 +12,7 @@ import (
 	"gopkg.in/yaml.v3"
 	"hop.top/kit/go/console/output"
 	"hop.top/tlc/internal/core"
+	"hop.top/tlc/internal/storage"
 )
 
 var projectPruneYes bool
@@ -27,8 +28,9 @@ var ProjectCmd = &cobra.Command{
 
 var ProjectExportCmd = &cobra.Command{
 	Use:   "export [file]",
-	Short: "Export project tasks and logs",
-	Long:  "Export all tasks and logs to a YAML or JSON file. Writes to stdout if no file is specified.",
+	Short: "Export project tasks, tracks and logs",
+	Long: "Export all tasks, tracks (every status, archived included), logs and the " +
+		"task and track sequence counters to a YAML or JSON file. Writes to stdout if no file is specified.",
 	Annotations: map[string]string{
 		"kit/side-effect": "write-local",
 		"kit/idempotent":  "yes",
@@ -79,11 +81,28 @@ var ProjectExportCmd = &cobra.Command{
 			projectID = det.ProjectID
 		}
 
+		// Tracks in every status: archived and abandoned rows are still
+		// referenced by tasks, so dropping them would dangle track_id.
+		tracks, err := s.ListTracks(ctx, core.TrackQuery{})
+		if err != nil {
+			return fmt.Errorf("failed to list tracks: %w", err)
+		}
+		if tracks == nil {
+			tracks = []*core.Track{}
+		}
+
+		nextTask, nextTrack, err := s.SequenceCounters(ctx, projectID)
+		if err != nil {
+			return fmt.Errorf("failed to read sequence counters: %w", err)
+		}
+
 		export := core.ProjectExport{
 			Version:   "1",
 			ProjectID: projectID,
 			Tasks:     tasks,
+			Tracks:    tracks,
 			Logs:      allLogs,
+			Sequences: &core.ExportSequences{NextTask: nextTask, NextTrack: nextTrack},
 		}
 
 		var data []byte
@@ -98,11 +117,17 @@ var ProjectExportCmd = &cobra.Command{
 		}
 
 		if len(args) > 0 {
+			if dryRunSkipsWrite(cmd) {
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(),
+					"Dry run — would export %d tasks, %d tracks and %d logs to %s\n",
+					len(tasks), len(tracks), len(allLogs), args[0])
+				return nil
+			}
 			if err := os.WriteFile(args[0], data, 0o644); err != nil {
 				return fmt.Errorf("failed to write file: %w", err)
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Exported %d tasks and %d logs to %s\n",
-				len(tasks), len(allLogs), args[0])
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Exported %d tasks, %d tracks and %d logs to %s\n",
+				len(tasks), len(tracks), len(allLogs), args[0])
 		} else {
 			_, _ = cmd.OutOrStdout().Write(data) //nolint:errcheck // best-effort stdout
 		}
@@ -112,8 +137,10 @@ var ProjectExportCmd = &cobra.Command{
 
 var ProjectImportCmd = &cobra.Command{
 	Use:   "import <file>",
-	Short: "Import tasks and logs from an export file",
-	Long:  "Import tasks and logs from a YAML or JSON export. Skips existing task IDs unless --force is set.",
+	Short: "Import tasks, tracks and logs from an export file",
+	Long: "Import tasks, tracks and logs from a YAML or JSON export, keeping track IDs and " +
+		"raising the task and track sequence counters past the imported values. " +
+		"Skips existing task and track IDs unless --force is set.",
 	Annotations: map[string]string{
 		"kit/side-effect": "write-local",
 		"kit/idempotent":  "yes",
@@ -143,6 +170,37 @@ var ProjectImportCmd = &cobra.Command{
 		}
 		defer func() { _ = s.Close() }()
 
+		if dryRunSkipsWrite(cmd) {
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(),
+				"Dry run — would import %d tasks, %d tracks and %d logs\n",
+				len(export.Tasks), len(export.Tracks), len(export.Logs))
+			return nil
+		}
+
+		// Tracks first so every imported task's track_id resolves.
+		var tracksCreated, tracksUpdated, tracksSkipped int
+		for _, track := range export.Tracks {
+			existing, err := s.GetTrack(ctx, track.ID)
+			if err != nil {
+				return fmt.Errorf("failed to check track %s: %w", track.ID, err)
+			}
+			if existing != nil {
+				if projectImportForce {
+					if err := s.UpdateTrack(ctx, track); err != nil {
+						return fmt.Errorf("failed to update track %s: %w", track.ID, err)
+					}
+					tracksUpdated++
+				} else {
+					tracksSkipped++
+				}
+				continue
+			}
+			if err := s.CreateTrack(ctx, track); err != nil {
+				return fmt.Errorf("failed to create track %s: %w", track.ID, err)
+			}
+			tracksCreated++
+		}
+
 		var created, skipped, updated int
 		for _, task := range export.Tasks {
 			existing, err := s.GetTask(ctx, task.ID)
@@ -168,6 +226,10 @@ var ProjectImportCmd = &cobra.Command{
 			created++
 		}
 
+		if err := restoreImportedSequences(ctx, s, &export); err != nil {
+			return err
+		}
+
 		var logsImported int
 		for _, entry := range export.Logs {
 			if err := s.AddLog(ctx, entry); err != nil {
@@ -177,11 +239,56 @@ var ProjectImportCmd = &cobra.Command{
 		}
 
 		_, _ = fmt.Fprintf(cmd.OutOrStdout(),
-			"Imported: %d created, %d updated, %d skipped, %d logs\n",
-			created, updated, skipped, logsImported)
+			"Imported: %d created, %d updated, %d skipped, %d logs; tracks: %d created, %d updated, %d skipped\n",
+			created, updated, skipped, logsImported, tracksCreated, tracksUpdated, tracksSkipped)
 
 		return writeProjection()
 	},
+}
+
+// restoreImportedSequences raises the project's task and track counters
+// to one past the highest imported sequence, or to the exported counter
+// when that is higher (a deleted tail leaves the counter ahead of every
+// live row). Counters only ever go up.
+func restoreImportedSequences(ctx context.Context, s *storage.SQLiteStorage, export *core.ProjectExport) error {
+	nextTask := map[string]int64{}
+	nextTrack := map[string]int64{}
+	bump := func(m map[string]int64, project *string, seq int64) {
+		key := ""
+		if project != nil {
+			key = *project
+		}
+		if seq+1 > m[key] {
+			m[key] = seq + 1
+		}
+	}
+	for _, t := range export.Tasks {
+		bump(nextTask, t.ProjectID, t.Seq)
+	}
+	for _, tr := range export.Tracks {
+		bump(nextTrack, tr.ProjectID, tr.Seq)
+	}
+	if export.Sequences != nil {
+		if export.Sequences.NextTask > nextTask[export.ProjectID] {
+			nextTask[export.ProjectID] = export.Sequences.NextTask
+		}
+		if export.Sequences.NextTrack > nextTrack[export.ProjectID] {
+			nextTrack[export.ProjectID] = export.Sequences.NextTrack
+		}
+	}
+	projects := map[string]struct{}{}
+	for k := range nextTask {
+		projects[k] = struct{}{}
+	}
+	for k := range nextTrack {
+		projects[k] = struct{}{}
+	}
+	for p := range projects {
+		if err := s.RaiseSequences(ctx, p, nextTask[p], nextTrack[p]); err != nil {
+			return fmt.Errorf("failed to restore sequence counters for %q: %w", p, err)
+		}
+	}
+	return nil
 }
 
 var ProjectListCmd = &cobra.Command{
