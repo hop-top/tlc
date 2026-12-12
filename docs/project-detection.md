@@ -181,6 +181,11 @@ If neither is found:
 When `tlc init` runs, it registers or reconnects the project in the
 global `projects` table. See `internal/cli/init.go`.
 
+`tlc init --dry-run` prints what this would do (config path, project id,
+database, `.gitignore` changes, registry registration or reconnect) and
+writes nothing; it never prompts, taking the non-interactive answer for the
+duplicate-id and `.gitignore` questions.
+
 ### Flow
 
 1. Detect project ID from git remote (`core.DetectProjectID()`)

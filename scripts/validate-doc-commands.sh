@@ -59,6 +59,7 @@ check "tlc auth"         $TLC auth
 check "tlc config"       $TLC config
 check "tlc doctor"       $TLC doctor
 check "tlc init"         $TLC init
+check_flag "init --dry-run" $TLC init --dry-run
 check "tlc label"        $TLC label
 check "tlc project"      $TLC project
 check "tlc project export" $TLC project export
