@@ -167,8 +167,9 @@ was produced.
 19. **Given** an export (old format included) whose top-level `project_id`
     differs from the id of the project I run in, both being non-empty,
     **When** I import (also with `--dry-run`), **Then** it is refused with a
-    usage error naming both ids and the hint
-    `tlc init --force --from-export <file>`, before any row or file is
+    usage error naming both ids, plus the hint
+    `tlc init --force --from-export <file>` when the file carries `config`
+    (without it that command cannot work, so no hint), before any row or file is
     written. With no project resolved or an empty id, import behaves as
     before.
 
