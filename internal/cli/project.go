@@ -30,7 +30,9 @@ var ProjectExportCmd = &cobra.Command{
 	Use:   "export [file]",
 	Short: "Export project tasks, tracks and logs",
 	Long: "Export all tasks, tracks (every status, archived included), logs and the " +
-		"task and track sequence counters to a YAML or JSON file. Writes to stdout if no file is specified.",
+		"task and track sequence counters to a YAML or JSON file. Each track also carries " +
+		"the UTF-8 files (up to 1 MiB) in its directory as documents; others are skipped with a " +
+		"warning. Writes to stdout if no file is specified.",
 	Annotations: map[string]string{
 		"kit/side-effect": "write-local",
 		"kit/idempotent":  "yes",
@@ -96,11 +98,20 @@ var ProjectExportCmd = &cobra.Command{
 			return fmt.Errorf("failed to read sequence counters: %w", err)
 		}
 
+		exported := make([]*core.ExportedTrack, 0, len(tracks))
+		configDir := resolveConfigDir()
+		for _, tr := range tracks {
+			exported = append(exported, &core.ExportedTrack{
+				Track:     *tr,
+				Documents: collectTrackDocuments(cmd.ErrOrStderr(), configDir, tr),
+			})
+		}
+
 		export := core.ProjectExport{
 			Version:   "1",
 			ProjectID: projectID,
 			Tasks:     tasks,
-			Tracks:    tracks,
+			Tracks:    exported,
 			Logs:      allLogs,
 			Sequences: &core.ExportSequences{NextTask: nextTask, NextTrack: nextTrack},
 		}
@@ -140,7 +151,9 @@ var ProjectImportCmd = &cobra.Command{
 	Short: "Import tasks, tracks and logs from an export file",
 	Long: "Import tasks, tracks and logs from a YAML or JSON export, keeping track IDs and " +
 		"raising the task and track sequence counters past the imported values. " +
-		"Skips existing task and track IDs unless --force is set.",
+		"Track documents are written under the tracks directory and meta.plans paths are " +
+		"re-pointed there. Skips existing task, track and document files that differ unless " +
+		"--force is set.",
 	Annotations: map[string]string{
 		"kit/side-effect": "write-local",
 		"kit/idempotent":  "yes",
@@ -170,6 +183,11 @@ var ProjectImportCmd = &cobra.Command{
 		}
 		defer func() { _ = s.Close() }()
 
+		// Reject escaping document paths before anything is written.
+		if err := validateExportDocuments(export.Tracks); err != nil {
+			return output.UsageError(fmt.Sprintf("project import: %v", err))
+		}
+
 		if dryRunSkipsWrite(cmd) {
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(),
 				"Dry run — would import %d tasks, %d tracks and %d logs\n",
@@ -178,27 +196,52 @@ var ProjectImportCmd = &cobra.Command{
 		}
 
 		// Tracks first so every imported task's track_id resolves.
-		var tracksCreated, tracksUpdated, tracksSkipped int
-		for _, track := range export.Tracks {
+		var tracksCreated, tracksUpdated, tracksSkipped, docsWritten, docsSkipped int
+		configDir := resolveConfigDir()
+		for _, et := range export.Tracks {
+			track := &et.Track
+			if len(et.Documents) > 0 && configDir == "" {
+				_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
+					"warning: no project config dir; not restoring %d document(s) of track %s\n",
+					len(et.Documents), track.ID)
+			}
+			if configDir != "" {
+				repointTrackPlans(track, trackDocsDir(configDir, track), et.Documents)
+			}
 			existing, err := s.GetTrack(ctx, track.ID)
 			if err != nil {
 				return fmt.Errorf("failed to check track %s: %w", track.ID, err)
 			}
-			if existing != nil {
-				if projectImportForce {
-					if err := s.UpdateTrack(ctx, track); err != nil {
-						return fmt.Errorf("failed to update track %s: %w", track.ID, err)
-					}
-					tracksUpdated++
-				} else {
-					tracksSkipped++
+			switch {
+			case existing == nil:
+				if err := s.CreateTrack(ctx, track); err != nil {
+					return fmt.Errorf("failed to create track %s: %w", track.ID, err)
 				}
+				tracksCreated++
+			case projectImportForce:
+				if err := s.UpdateTrack(ctx, track); err != nil {
+					return fmt.Errorf("failed to update track %s: %w", track.ID, err)
+				}
+				tracksUpdated++
+			default:
+				tracksSkipped++
+			}
+
+			if configDir == "" || len(et.Documents) == 0 {
 				continue
 			}
-			if err := s.CreateTrack(ctx, track); err != nil {
-				return fmt.Errorf("failed to create track %s: %w", track.ID, err)
+			// Directory name follows the track as stored here: an existing
+			// track keeps its own slug.
+			target := track
+			if existing != nil {
+				target = existing
 			}
-			tracksCreated++
+			w, sk, err := writeTrackDocuments(cmd.ErrOrStderr(), configDir, target, et.Documents, projectImportForce)
+			if err != nil {
+				return err
+			}
+			docsWritten += w
+			docsSkipped += sk
 		}
 
 		var created, skipped, updated int
@@ -239,8 +282,9 @@ var ProjectImportCmd = &cobra.Command{
 		}
 
 		_, _ = fmt.Fprintf(cmd.OutOrStdout(),
-			"Imported: %d created, %d updated, %d skipped, %d logs; tracks: %d created, %d updated, %d skipped\n",
-			created, updated, skipped, logsImported, tracksCreated, tracksUpdated, tracksSkipped)
+			"Imported: %d created, %d updated, %d skipped, %d logs; tracks: %d created, %d updated, %d skipped; documents: %d written, %d skipped\n",
+			created, updated, skipped, logsImported, tracksCreated, tracksUpdated, tracksSkipped,
+			docsWritten, docsSkipped)
 
 		return writeProjection()
 	},
@@ -431,7 +475,7 @@ var ProjectPruneCmd = &cobra.Command{
 }
 
 func init() {
-	ProjectImportCmd.Flags().BoolVar(&projectImportForce, "force", false, "Overwrite existing tasks on conflict")
+	ProjectImportCmd.Flags().BoolVar(&projectImportForce, "force", false, "Overwrite existing tasks, tracks and track documents on conflict")
 	ProjectPruneCmd.Flags().BoolVarP(&projectPruneYes, "yes", "y", false, "Skip confirmation prompt")
 
 	ProjectCmd.AddCommand(ProjectExportCmd)
