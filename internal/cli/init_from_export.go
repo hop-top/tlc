@@ -197,14 +197,10 @@ var initFlagKeys = map[string][2]string{
 	"duplicate-id-strategy": {"project", "duplicate_id_strategy"},
 }
 
-// apply builds the final config from init's defaults plus the file's
-// allowlisted values, then the explicitly passed flags over both. It lists
-// the keys it did not take on stderr. project.id stays the one init
-// settled on, which already follows the file.
-func (s *initSeed) apply(cmd *cobra.Command, defaults map[string]interface{}) map[string]interface{} {
-	if s == nil {
-		return defaults
-	}
+// overlay returns defaults with the file's allowlisted values laid over
+// them and the explicitly passed flags over both. project.id stays the one
+// init settled on, which already follows the file.
+func (s *initSeed) overlay(cmd *cobra.Command, defaults map[string]interface{}) map[string]interface{} {
 	out := make(map[string]any, len(defaults))
 	for k, v := range defaults {
 		out[k] = v
@@ -223,14 +219,53 @@ func (s *initSeed) apply(cmd *cobra.Command, defaults map[string]interface{}) ma
 	if id, ok := configLookup(defaults, "project", "id"); ok {
 		setConfigKey(out, "project", "id", id)
 	}
-	if len(s.skipped) > 0 {
-		w := cmd.ErrOrStderr()
-		_, _ = fmt.Fprintln(w, "notice: not applied from the export (copy by hand if the file is trusted):")
-		for _, k := range s.skipped {
-			_, _ = fmt.Fprintf(w, "  %q\n", k)
-		}
-	}
 	return out
+}
+
+// apply builds the final config from init's defaults plus the file's
+// allowlisted values, then the explicitly passed flags over both, and
+// lists the keys it did not take on stderr.
+func (s *initSeed) apply(cmd *cobra.Command, defaults map[string]interface{}) map[string]interface{} {
+	if s == nil {
+		return defaults
+	}
+	s.printNotice(cmd)
+	return s.overlay(cmd, defaults)
+}
+
+func (s *initSeed) printNotice(cmd *cobra.Command) {
+	if len(s.skipped) == 0 {
+		return
+	}
+	w := cmd.ErrOrStderr()
+	_, _ = fmt.Fprintln(w, "notice: not applied from the export (copy by hand if the file is trusted):")
+	for _, k := range s.skipped {
+		_, _ = fmt.Fprintf(w, "  %q\n", k)
+	}
+}
+
+// preview resolves the project id, storage backend and database path a
+// real run would write, through the same overlay apply uses, and prints
+// the not-applied notice. It returns in unchanged when there is no seed.
+func (s *initSeed) preview(cmd *cobra.Command, in initPreviewInput) initPreviewInput {
+	if s == nil {
+		return in
+	}
+	s.printNotice(cmd)
+	defaults := map[string]any{"storage": map[string]any{"backend": in.storageBackend}}
+	if in.dbPath != "" {
+		setConfigKey(defaults, "storage", "db_path", in.dbPath)
+	}
+	setConfigKey(defaults, "project", "id", s.projectID(""))
+	out := s.overlay(cmd, defaults)
+	if v, ok := configLookup(out, "storage", "backend"); ok {
+		in.storageBackend, _ = v.(string) //nolint:errcheck // validated string
+	}
+	if v, ok := configLookup(out, "storage", "db_path"); ok {
+		in.dbPath, _ = v.(string) //nolint:errcheck // validated string
+	}
+	in.projectID = s.projectID("")
+	return in
 }
 
 func setConfigKey(m map[string]any, section, key string, v any) {
