@@ -114,6 +114,42 @@ was produced.
     written (no file, no rows, no documents) and the command says what it
     would do.
 
+### Project config
+
+14. **Given** a project with a `config.yaml` in its config directory,
+    **When** I export, **Then** the file carries it under `config` as a
+    mapping, exactly as the file has it (YAML and JSON alike). No key of
+    the config schema holds a credential, so nothing is withheld. A project
+    with no config directory or no `config.yaml` exports no `config` key;
+    `version` stays `"1"` and files without `config` import as before.
+
+15. **Given** an export that carries `config`, **When** I run
+    `tlc init --from-export <file>` in an empty directory, **Then** the new
+    `config.yaml` equals the exported one; explicit `--db-path`, `--storage`,
+    `--fallback-mode` and `--duplicate-id-strategy` win over the file, the
+    file wins over defaults, and the file's `project.id` wins over the
+    inferred one. `storage.db_path` is applied as written: relative stays
+    relative, absolute stays absolute. Gitignore handling, registration and
+    `--force` on an existing config behave as for plain `init`. YAML and
+    JSON exports both work.
+
+16. **Given** a file that cannot be read, is not an export, or has no
+    `config` key, **When** I run `tlc init --from-export <file>`, **Then**
+    it is a usage error and nothing is written.
+
+17. **Given** an export, an empty directory, `tlc init --from-export` and
+    `tlc project import`, **When** I export again, **Then** tasks, tracks,
+    sequences and config equal the source's and the database file sits
+    where the config says.
+
+18. **Given** an export that carries `config`, **When** I import and the
+    current `project.id` or any `storage.*` key differs, **Then** one
+    warning per differing key names both values on stderr, followed by the
+    hint `tlc init --force --from-export <file>`; with no project config
+    in the directory, one warning and the hint `tlc init --from-export
+    <file>`. The import proceeds either way. No warning when the configs
+    agree on those keys or the file has no `config`.
+
 ## Tests
 
 ### E2E
@@ -122,6 +158,7 @@ was produced.
 - `internal/cli/project_export_logs_test.go` - log order round trip (YAML and JSON), old newest-first layout, entries without ids, export order
 - `internal/cli/project_import_registry_test.go` - `tracks.md` restore, existing file kept, re-import, dry run, symlink escape, no config dir
 - `internal/cli/project_export_safety_test.go` - hostile directory names, symlink escapes, non-regular entries, legacy slugs, stored-slug precedence
+- `internal/cli/project_export_config_test.go` - config in the export, `init --from-export`, recovery round trip, import warnings
 
 ### Unit
 - `internal/cli/project_export_tracks_test.go::TestProjectImportCountersNeverLowered` - counter raising (`RaiseSequences`)
@@ -145,3 +182,8 @@ was produced.
 | 11 | Paths and names rejected up front | `TestProjectImportRejectsEscapingDocumentPaths`, `TestProjectImportRejectsHostileTrackDirNames`, `TestProjectDocumentsLegacySlugRoundTrips` | COVERED |
 | 12 | Symlink escapes skipped | `TestProjectImportDoesNotWriteThroughSymlinks` | COVERED |
 | 13 | Dry run writes nothing | `TestProjectDryRunWritesNothing` | COVERED |
+| 14 | Export carries the project config | `TestProjectExportCarriesProjectConfig`, `TestProjectExportJSONCarriesProjectConfig`, `TestProjectExportWithoutProjectConfigHasNoConfigKey`, `TestProjectExportKeepsEveryConfigKey` | COVERED |
+| 15 | `init --from-export` builds the config | `TestInitFromExportWritesTheSourceConfig`, `TestInitFromExportExplicitFlagsWinOverTheFile`, `TestInitFromExportFileValuesBeatDefaults` | COVERED |
+| 16 | Bad file is a usage error, nothing written | `TestInitFromExportBadFilesAreUsageErrorsAndWriteNothing` | COVERED |
+| 17 | Recovery round trip | `TestProjectConfigRoundTripRecovery` | COVERED |
+| 18 | Import warns on config mismatch | `TestProjectImportConfigWarnings` | COVERED |
