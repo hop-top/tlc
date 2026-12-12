@@ -30,7 +30,8 @@ var ProjectExportCmd = &cobra.Command{
 	Use:   "export [file]",
 	Short: "Export project tasks, tracks and logs",
 	Long: "Export all tasks, tracks (every status, archived included), logs and the " +
-		"task and track sequence counters to a YAML or JSON file. Each track also carries " +
+		"task and track sequence counters, and the project's own config file under \"config\", " +
+		"to a YAML or JSON file. Each track also carries " +
 		"the UTF-8 files (up to 1 MiB) in its directory as documents; others are skipped with a " +
 		"warning. Each task's log entries are written oldest first. Writes to stdout if no file is specified.",
 	Annotations: map[string]string{
@@ -114,6 +115,7 @@ var ProjectExportCmd = &cobra.Command{
 			Tracks:    exported,
 			Logs:      allLogs,
 			Sequences: &core.ExportSequences{NextTask: nextTask, NextTrack: nextTrack},
+			Config:    exportProjectConfig(cmd.ErrOrStderr(), configDir),
 		}
 
 		var data []byte
@@ -177,6 +179,8 @@ var ProjectImportCmd = &cobra.Command{
 				return fmt.Errorf("failed to parse export file (tried YAML and JSON): %w", err)
 			}
 		}
+
+		warnExportConfig(cmd.ErrOrStderr(), args[0], &export)
 
 		s, err := getStorage()
 		if err != nil {

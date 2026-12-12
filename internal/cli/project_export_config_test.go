@@ -1,0 +1,436 @@
+package cli
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/spf13/viper"
+	"gopkg.in/yaml.v3"
+	"hop.top/kit/go/console/output"
+	"hop.top/tlc/internal/core"
+)
+
+// sourceConfigYAML is a project config with a project-local database and
+// keys init never writes by default.
+const sourceConfigYAML = `version: 0.1
+output:
+  color: false
+  format: json
+project:
+  duplicate_id_strategy: unique
+  fallback_mode: detected
+  id: acme/widgets
+storage:
+  backend: sqlite
+  db_path: .tlc/db.sqlite
+git:
+  track: false
+inbox:
+  auto_process: true
+`
+
+// useProjectDir makes dir the working directory with config.yaml (when
+// cfgYAML is not empty) in its .tlc directory loaded as the project config,
+// the way a fresh process would load it.
+func useProjectDir(t *testing.T, dir, cfgYAML string) {
+	t.Helper()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	origDir, _ := os.Getwd() //nolint:errcheck // test setup
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cfgFile = ""
+		_ = os.Chdir(origDir) //nolint:errcheck // test cleanup
+		core.ResetDetectionCache()
+	})
+	viper.Reset()
+	cfgFile = ""
+	if cfgYAML != "" {
+		if err := os.MkdirAll(filepath.Join(dir, ".tlc"), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(dir, ".tlc", "config.yaml")
+		if err := os.WriteFile(p, []byte(cfgYAML), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		loadProjectConfig(t, p)
+	}
+	dbSyncOnce = sync.Once{}
+	dbSyncOnce.Do(func() {}) // no todo.txt ingestion from the machine
+	touchOnce = sync.Once{}
+	core.ResetDetectionCache()
+	core.ResetDefaultWorkflow()
+	resetTaskFlags()
+}
+
+// loadProjectConfig loads the config file at p the way a fresh process
+// would, and names it as the file initConfig reads.
+func loadProjectConfig(t *testing.T, p string) {
+	t.Helper()
+	cfgFile = p
+	viper.SetConfigFile(p)
+	if err := viper.ReadInConfig(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func readExportYAML(t *testing.T, path string) map[string]any {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := yaml.Unmarshal(data, &m); err != nil {
+		t.Fatalf("parse %s: %v", path, err)
+	}
+	return m
+}
+
+func configMap(t *testing.T, src string) map[string]any {
+	t.Helper()
+	var m map[string]any
+	if err := yaml.Unmarshal([]byte(src), &m); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func isUsageErr(err error) bool {
+	var oe *output.Error
+	return errors.As(err, &oe) && oe.Code == output.CodeUsage
+}
+
+func TestProjectExportCarriesProjectConfig(t *testing.T) {
+	withTestLock(func() {
+		useProjectDir(t, t.TempDir(), sourceConfigYAML)
+		file := filepath.Join(t.TempDir(), "out.yaml")
+		if out, err := runProjectCmd(t, "export", file); err != nil {
+			t.Fatalf("export: %v\n%s", err, out)
+		}
+		got := readExportYAML(t, file)["config"]
+		if !reflect.DeepEqual(got, any(configMap(t, sourceConfigYAML))) {
+			t.Fatalf("config = %#v\nwant %#v", got, configMap(t, sourceConfigYAML))
+		}
+	})
+}
+
+func TestProjectExportJSONCarriesProjectConfig(t *testing.T) {
+	withTestLock(func() {
+		useProjectDir(t, t.TempDir(), sourceConfigYAML)
+		file := filepath.Join(t.TempDir(), "out.json")
+		if out, err := runProjectCmd(t, "export", file, "--format", "json"); err != nil {
+			t.Fatalf("export: %v\n%s", err, out)
+		}
+		cfg, _ := readExportYAML(t, file)["config"].(map[string]any)
+		storage, _ := cfg["storage"].(map[string]any)
+		if storage["db_path"] != ".tlc/db.sqlite" {
+			t.Fatalf("json config.storage.db_path = %v", storage["db_path"])
+		}
+	})
+}
+
+func TestProjectExportWithoutProjectConfigHasNoConfigKey(t *testing.T) {
+	withTestLock(func() {
+		resetDocTestProject(t)
+		file := filepath.Join(t.TempDir(), "out.yaml")
+		if out, err := runProjectCmd(t, "export", file); err != nil {
+			t.Fatalf("export: %v\n%s", err, out)
+		}
+		if _, ok := readExportYAML(t, file)["config"]; ok {
+			t.Fatal("export without a project config must not carry a config key")
+		}
+	})
+}
+
+// runInitFromExport runs `tlc init <args>` in a fresh directory and returns
+// the directory and the command error.
+func runInitFromExport(t *testing.T, args ...string) (string, error) {
+	t.Helper()
+	dir := t.TempDir()
+	useProjectDir(t, dir, "")
+	isolateInitTest(t)
+	cmd := newTestCmd()
+	cmd.AddCommand(newTestInitCmd())
+	buf := new(strings.Builder)
+	cmd.SetOut(buf)
+	cmd.SetErr(buf)
+	cmd.SetArgs(append([]string{"init"}, args...))
+	return dir, cmd.Execute()
+}
+
+func exportFileWithConfig(t *testing.T, name, cfgYAML string, asJSON bool) string {
+	t.Helper()
+	exp := core.ProjectExport{Version: "1", Tasks: []*core.Task{}}
+	if cfgYAML != "" {
+		exp.Config = configMap(t, cfgYAML)
+	}
+	if !asJSON {
+		return writeExportFile(t, exp)
+	}
+	data, err := json.MarshalIndent(exp, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), name+".json")
+	if err := os.WriteFile(file, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
+func TestInitFromExportWritesTheSourceConfig(t *testing.T) {
+	for _, asJSON := range []bool{false, true} {
+		name := "yaml"
+		if asJSON {
+			name = "json"
+		}
+		t.Run(name, func(t *testing.T) {
+			withTestLock(func() {
+				file := exportFileWithConfig(t, "in", sourceConfigYAML, asJSON)
+				dir, err := runInitFromExport(t, "--from-export", file)
+				if err != nil {
+					t.Fatalf("init: %v", err)
+				}
+				got := readExportYAML(t, filepath.Join(dir, ".tlc", "config.yaml"))
+				want := configMap(t, sourceConfigYAML)
+				if !reflect.DeepEqual(got, want) {
+					t.Fatalf("config = %#v\nwant   %#v", got, want)
+				}
+			})
+		})
+	}
+}
+
+func TestInitFromExportExplicitFlagsWinOverTheFile(t *testing.T) {
+	withTestLock(func() {
+		file := exportFileWithConfig(t, "in.yaml", sourceConfigYAML, false)
+		dir, err := runInitFromExport(t, "--from-export", file,
+			"--db-path", "/elsewhere/db.sqlite", "--storage", "sqlite",
+			"--fallback-mode", "auto", "--duplicate-id-strategy", "share")
+		if err != nil {
+			t.Fatalf("init: %v", err)
+		}
+		got := readExportYAML(t, filepath.Join(dir, ".tlc", "config.yaml"))
+		want := configMap(t, sourceConfigYAML)
+		want["storage"].(map[string]any)["db_path"] = "/elsewhere/db.sqlite"
+		want["project"].(map[string]any)["fallback_mode"] = "auto"
+		want["project"].(map[string]any)["duplicate_id_strategy"] = "share"
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("config = %#v\nwant   %#v", got, want)
+		}
+	})
+}
+
+func TestInitFromExportFileValuesBeatDefaults(t *testing.T) {
+	withTestLock(func() {
+		// Only a db_path in the file: the rest comes from defaults, and
+		// the file's project id replaces the inferred one.
+		file := exportFileWithConfig(t, "in.yaml", "project:\n  id: only/id\nstorage:\n  db_path: rel/db.sqlite\n", false)
+		dir, err := runInitFromExport(t, "--from-export", file)
+		if err != nil {
+			t.Fatalf("init: %v", err)
+		}
+		got := readExportYAML(t, filepath.Join(dir, ".tlc", "config.yaml"))
+		proj := got["project"].(map[string]any)
+		st := got["storage"].(map[string]any)
+		if proj["id"] != "only/id" || st["db_path"] != "rel/db.sqlite" {
+			t.Fatalf("file values lost: %#v", got)
+		}
+		if st["backend"] != "sqlite" || proj["fallback_mode"] != "auto" || proj["duplicate_id_strategy"] != "share" {
+			t.Fatalf("defaults not filled: %#v", got)
+		}
+	})
+}
+
+func TestInitFromExportBadFilesAreUsageErrorsAndWriteNothing(t *testing.T) {
+	notExport := filepath.Join(t.TempDir(), "plain.txt")
+	if err := os.WriteFile(notExport, []byte("hello, not an export\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	otherYAML := filepath.Join(t.TempDir(), "other.yaml")
+	if err := os.WriteFile(otherYAML, []byte("foo: bar\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]func(t *testing.T) string{
+		"no config key": func(t *testing.T) string { return exportFileWithConfig(t, "in.yaml", "", false) },
+		"missing file":  func(*testing.T) string { return filepath.Join(os.TempDir(), "tlc-no-such-export.yaml") },
+		"plain text":    func(*testing.T) string { return notExport },
+		"other yaml":    func(*testing.T) string { return otherYAML },
+	}
+	for name, mk := range cases {
+		t.Run(name, func(t *testing.T) {
+			withTestLock(func() {
+				dir, err := runInitFromExport(t, "--from-export", mk(t))
+				if !isUsageErr(err) {
+					t.Fatalf("want usage error, got %v", err)
+				}
+				entries, _ := os.ReadDir(dir) //nolint:errcheck // asserted below
+				if len(entries) != 0 {
+					t.Fatalf("directory not untouched: %v", entries)
+				}
+			})
+		})
+	}
+}
+
+// exportAsMap runs `project export` and returns the parsed file.
+func exportAsMap(t *testing.T, name string) map[string]any {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), name)
+	if out, err := runProjectCmd(t, "export", file); err != nil {
+		t.Fatalf("export: %v\n%s", err, out)
+	}
+	return readExportYAML(t, file)
+}
+
+func TestProjectConfigRoundTripRecovery(t *testing.T) {
+	withTestLock(func() {
+		srcDir := t.TempDir()
+		useProjectDir(t, srcDir, sourceConfigYAML)
+		seedExportProject(t)
+		file := filepath.Join(t.TempDir(), "backup.yaml")
+		if out, err := runProjectCmd(t, "export", file); err != nil {
+			t.Fatalf("export: %v\n%s", err, out)
+		}
+		before := readExportYAML(t, file)
+		if _, err := os.Stat(filepath.Join(srcDir, ".tlc", "db.sqlite")); err != nil {
+			t.Fatalf("source db not where its config says: %v", err)
+		}
+
+		// Fresh directory: init from the export alone.
+		freshDir := t.TempDir()
+		useProjectDir(t, freshDir, "")
+		isolateInitTest(t)
+		cmd := newTestCmd()
+		cmd.AddCommand(newTestInitCmd())
+		cmd.SetOut(new(strings.Builder))
+		cmd.SetErr(new(strings.Builder))
+		cmd.SetArgs([]string{"init", "--from-export", file})
+		if err := cmd.Execute(); err != nil {
+			t.Fatalf("init: %v", err)
+		}
+
+		// A new process would now load the recovered config.
+		useProjectDir(t, freshDir, "")
+		loadProjectConfig(t, filepath.Join(freshDir, ".tlc", "config.yaml"))
+		if out, err := runProjectCmd(t, "import", file); err != nil {
+			t.Fatalf("import: %v\n%s", err, out)
+		}
+		if _, err := os.Stat(filepath.Join(freshDir, ".tlc", "db.sqlite")); err != nil {
+			t.Fatalf("recovered db not where the source config says: %v", err)
+		}
+
+		after := exportAsMap(t, "again.yaml")
+		for _, k := range []string{"tasks", "tracks", "sequences", "config"} {
+			if !reflect.DeepEqual(before[k], after[k]) {
+				t.Errorf("%s differs after recovery:\nbefore %#v\nafter  %#v", k, before[k], after[k])
+			}
+		}
+	})
+}
+
+func TestProjectImportConfigWarnings(t *testing.T) {
+	const same = sourceConfigYAML
+	shared := filepath.Join(t.TempDir(), "global.sqlite")
+	cases := []struct {
+		name     string
+		current  string // current project config; "" = none
+		file     string // config carried by the export; "" = none
+		wantAll  []string
+		wantNone []string
+	}{
+		{
+			name:    "db_path differs",
+			current: strings.Replace(same, "db_path: .tlc/db.sqlite", "db_path: "+shared, 1),
+			file:    same,
+			wantAll: []string{"warning", "storage.db_path", shared, ".tlc/db.sqlite",
+				"tlc init --force --from-export "},
+			wantNone: []string{"project.id"},
+		},
+		{
+			name:    "project id differs",
+			current: strings.Replace(same, "id: acme/widgets", "id: other/thing", 1),
+			file:    same,
+			wantAll: []string{"warning", "project.id", "other/thing", "acme/widgets",
+				"tlc init --force --from-export "},
+			wantNone: []string{"storage."},
+		},
+		{
+			name:     "configs agree",
+			current:  same,
+			file:     same,
+			wantNone: []string{"warning", "--from-export"},
+		},
+		{
+			name:     "non-storage key differs only",
+			current:  strings.Replace(same, "auto_process: true", "auto_process: false", 1),
+			file:     same,
+			wantNone: []string{"warning", "--from-export"},
+		},
+		{
+			name:     "file without config",
+			current:  same,
+			file:     "",
+			wantNone: []string{"warning", "--from-export"},
+		},
+		{
+			name:     "no project config",
+			current:  "",
+			file:     same,
+			wantAll:  []string{"warning", "no project config", "tlc init --from-export "},
+			wantNone: []string{"--force"},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			withTestLock(func() {
+				useProjectDir(t, t.TempDir(), c.current)
+				if c.current == "" {
+					viper.Set("storage.backend", "sqlite")
+					viper.Set("storage.db_path", filepath.Join(t.TempDir(), "x.sqlite"))
+				}
+				file := exportFileWithConfig(t, "in.yaml", c.file, false)
+				out, err := runProjectCmd(t, "import", file)
+				if err != nil {
+					t.Fatalf("import must proceed: %v\n%s", err, out)
+				}
+				for _, w := range c.wantAll {
+					if !strings.Contains(out, w) {
+						t.Errorf("output lacks %q:\n%s", w, out)
+					}
+				}
+				for _, w := range c.wantNone {
+					if strings.Contains(out, w) {
+						t.Errorf("output must not contain %q:\n%s", w, out)
+					}
+				}
+				if !strings.Contains(out, "Imported:") {
+					t.Errorf("import did not run:\n%s", out)
+				}
+			})
+		})
+	}
+}
+
+// No key of the project config schema holds a credential, so nothing is
+// withheld from the export: the whole file travels.
+func TestProjectExportKeepsEveryConfigKey(t *testing.T) {
+	withTestLock(func() {
+		useProjectDir(t, t.TempDir(), sourceConfigYAML+"sync:\n  github:\n    repo: acme/widgets\n    use_gh_auth: true\n")
+		got := exportAsMap(t, "out.yaml")
+		cfg, _ := got["config"].(map[string]any)
+		if _, ok := cfg["sync"]; !ok {
+			t.Fatalf("sync section dropped: %#v", cfg)
+		}
+	})
+}

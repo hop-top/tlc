@@ -170,6 +170,11 @@ func ensureGitignoreEntry(dir, entry string, addEntry bool) {
 func runInit(cmd *cobra.Command, storageBackend *string, dbPath *string, force *bool, fallbackMode *string, duplicateIDStrategy *string) error {
 	mode := config.DetectMode()
 
+	seed, err := loadInitSeed(cmd)
+	if err != nil {
+		return err
+	}
+
 	// Pin every path this command writes to the directory the command
 	// was invoked from, recorded by Execute before any command body
 	// ran. runInit does substantial work between here and its writes —
@@ -228,7 +233,7 @@ func runInit(cmd *cobra.Command, storageBackend *string, dbPath *string, force *
 	config["output"] = output
 
 	projectCfg := make(map[string]interface{})
-	detectedID := core.DetectProjectID()
+	detectedID := seed.projectID(core.DetectProjectID())
 	finalProjectID := detectedID
 
 	s, err := getStorageRaw()
@@ -336,7 +341,7 @@ func runInit(cmd *cobra.Command, storageBackend *string, dbPath *string, force *
 		gitCfg["track"] = true
 	}
 
-	data, err := yaml.Marshal(config)
+	data, err := yaml.Marshal(seed.apply(cmd, config))
 	if err != nil {
 		return fmt.Errorf("failed to marshal config: %w", err)
 	}
@@ -479,6 +484,7 @@ func addInitFlags(cmd *cobra.Command) {
 	cmd.Flags().Bool("no-track", false, "Do not add .tlc/ to .gitignore")
 	cmd.Flags().StringVar(&fallbackMode, "fallback-mode", "", "Project fallback mode: auto, detected, prompt (default: auto)")
 	cmd.Flags().StringVar(&duplicateIDStrategy, "duplicate-id-strategy", "", "Duplicate ID strategy: share, unique, prompt (default: "+strategyShare+")")
+	addInitFromExportFlag(cmd)
 }
 
 var InitCmd = &cobra.Command{
