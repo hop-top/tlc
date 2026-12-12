@@ -67,25 +67,43 @@ func logsByID(t *testing.T, dbPath string, tasks []*core.Task) map[string][]logS
 	defer func() { _ = db.Close() }()
 	got := map[string][]logSeq{}
 	for _, task := range tasks {
-		rows, err := db.QueryContext(context.Background(),
-			"SELECT timestamp, action, note FROM task_logs WHERE task_id = ? ORDER BY id ASC", task.ID)
-		if err != nil {
-			t.Fatalf("query logs: %v", err)
-		}
-		for rows.Next() {
-			var ts, action, note string
-			if err := rows.Scan(&ts, &action, &note); err != nil {
-				t.Fatal(err)
-			}
-			parsed, err := time.Parse(time.RFC3339Nano, ts)
-			if err != nil {
-				t.Fatalf("parse %q: %v", ts, err)
-			}
-			got[task.ID] = append(got[task.ID], logSeq{parsed.UTC(), action, note})
-		}
-		_ = rows.Close()
+		got[task.ID] = queryLogSeqs(t, db, task.ID)
 	}
 	return got
+}
+
+func queryLogSeqs(t *testing.T, db *sql.DB, taskID string) []logSeq {
+	t.Helper()
+	rows, err := db.QueryContext(context.Background(),
+		"SELECT timestamp, action, note FROM task_logs WHERE task_id = ? ORDER BY id ASC", taskID)
+	if err != nil {
+		t.Fatalf("query logs: %v", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var seqs []logSeq
+	for rows.Next() {
+		var ts, action, note string
+		if err := rows.Scan(&ts, &action, &note); err != nil {
+			t.Fatal(err)
+		}
+		parsed, err := time.Parse(time.RFC3339Nano, ts)
+		if err != nil {
+			t.Fatalf("parse %q: %v", ts, err)
+		}
+		seqs = append(seqs, logSeq{parsed.UTC(), action, note})
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return seqs
+}
+
+func actionsOf(seqs []logSeq) []string {
+	out := make([]string, 0, len(seqs))
+	for _, g := range seqs {
+		out = append(out, g.Action)
+	}
+	return out
 }
 
 func assertLogSeqs(t *testing.T, got, want map[string][]logSeq) {
@@ -145,11 +163,7 @@ func TestProjectImportOldLayoutLogOrder(t *testing.T) {
 				if out, err := runProjectCmd(t, "import", file); err != nil {
 					t.Fatalf("import: %v\n%s", err, out)
 				}
-				got := logsByID(t, dbPath, []*core.Task{{ID: "T-0001"}})["T-0001"]
-				var actions []string
-				for _, g := range got {
-					actions = append(actions, g.Action)
-				}
+				actions := actionsOf(logsByID(t, dbPath, []*core.Task{{ID: "T-0001"}})["T-0001"])
 				if strings.Join(actions, ",") != "CREATED,CLAIMED,DONE" {
 					t.Errorf("actions by id = %v, want CREATED,CLAIMED,DONE", actions)
 				}
@@ -175,10 +189,7 @@ func TestProjectImportLogsWithoutIDsOrderByTimestamp(t *testing.T) {
 		if out, err := runProjectCmd(t, "import", file); err != nil {
 			t.Fatalf("import: %v\n%s", err, out)
 		}
-		var actions []string
-		for _, g := range logsByID(t, dbPath, []*core.Task{{ID: "T-0001"}})["T-0001"] {
-			actions = append(actions, g.Action)
-		}
+		actions := actionsOf(logsByID(t, dbPath, []*core.Task{{ID: "T-0001"}})["T-0001"])
 		if strings.Join(actions, ",") != "A,B1,B2,C" {
 			t.Errorf("actions by id = %v, want A,B1,B2,C", actions)
 		}
