@@ -72,6 +72,8 @@ Authoring convention: see [Story → e2e test linkage](../conventions/stories.md
 #### Project Data (095-099)
 - [095 - Project Export and Import](095-project-export-import.md)
   — Tasks, tracks, logs, counters and track documents between databases
+- [096 - Project Init](096-project-init.md)
+  — `tlc init --dry-run` previews and writes nothing
 
 #### Specialized Topics
 - [user-stories-taskflow-0.1.md](user-stories-taskflow-0.1.md)
@@ -90,6 +92,7 @@ Authoring convention: see [Story → e2e test linkage](../conventions/stories.md
 - [070 - Track Creation & Lifecycle](070-track-creation-lifecycle.md)
 - [071 - Track Listing & Detail](071-track-listing-detail.md)
 - [095 - Project Export and Import](095-project-export-import.md)
+- [096 - Project Init](096-project-init.md)
 
 #### [AI Agent](../personas/ai-agent.md)
 - [001 - Task Creation](001-task-creation.md) (task data available for claiming)
@@ -111,6 +114,7 @@ Authoring convention: see [Story → e2e test linkage](../conventions/stories.md
 - [092 - HTTP API Track Operations](092-http-api-track-operations.md)
 - [094 - Recipe Test Gates](094-recipe-test-gates.md)
 - [095 - Project Export and Import](095-project-export-import.md)
+- [096 - Project Init](096-project-init.md)
 
 #### [Team Lead](../personas/team-lead.md)
 - [002 - Task Listing](002-task-listing.md) (filtering and reporting)

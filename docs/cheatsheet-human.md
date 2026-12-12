@@ -8,6 +8,7 @@ Quick reference for daily task work. Scannable in 30 seconds.
 
 ```bash
 tlc init                             # initialise tlc in current dir
+tlc init --dry-run                   # preview config, project id, db path, .gitignore, registry; writes nothing
 tlc doctor                           # check env + config health
 tlc version                          # verify install
 ```

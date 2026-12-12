@@ -11,6 +11,7 @@ Scannable in 30 seconds.
 tlc version                              # verify install
 tlc doctor                               # check env + config health
 tlc init                                 # initialise project (first time only)
+tlc init --dry-run                       # preview only; writes nothing (--format json for a plan)
 
 # Target another project per-call
 tlc -c /path/to/.tlc/config.yaml task list
