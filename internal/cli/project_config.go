@@ -16,7 +16,7 @@ import (
 // readConfigFile parses a project config file into a mapping with string
 // keys at every level. A missing or empty file yields a nil map.
 func readConfigFile(path string) (map[string]any, error) {
-	data, err := os.ReadFile(path) //nolint:gosec // path is the project's own config file
+	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
@@ -30,8 +30,16 @@ func readConfigFile(path string) (map[string]any, error) {
 	if len(raw) == 0 {
 		return nil, nil
 	}
-	m, _ := normalizeConfigValue(raw).(map[string]any)
-	return m, nil
+	return normalizeConfigMap(raw), nil
+}
+
+// normalizeConfigMap is normalizeConfigValue for a top-level mapping.
+func normalizeConfigMap(m map[string]any) map[string]any {
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		out[k] = normalizeConfigValue(v)
+	}
+	return out
 }
 
 // normalizeConfigValue rewrites every mapping to string keys so the value

@@ -45,13 +45,13 @@ func useProjectDir(t *testing.T, dir, cfgYAML string) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	origDir, _ := os.Getwd() //nolint:errcheck // test setup
+	origDir, _ := os.Getwd()
 	if err := os.Chdir(dir); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		cfgFile = ""
-		_ = os.Chdir(origDir) //nolint:errcheck // test cleanup
+		_ = os.Chdir(origDir)
 		core.ResetDetectionCache()
 	})
 	viper.Reset()
@@ -286,7 +286,7 @@ func TestInitFromExportBadFilesAreUsageErrorsAndWriteNothing(t *testing.T) {
 				if !isUsageErr(err) {
 					t.Fatalf("want usage error, got %v", err)
 				}
-				entries, _ := os.ReadDir(dir) //nolint:errcheck // asserted below
+				entries, _ := os.ReadDir(dir)
 				if len(entries) != 0 {
 					t.Fatalf("directory not untouched: %v", entries)
 				}
@@ -366,8 +366,10 @@ func TestProjectImportConfigWarnings(t *testing.T) {
 			name:    "db_path differs",
 			current: strings.Replace(same, "db_path: .tlc/db.sqlite", "db_path: "+shared, 1),
 			file:    same,
-			wantAll: []string{"warning", "storage.db_path", shared, ".tlc/db.sqlite",
-				"tlc init --force --from-export "},
+			wantAll: []string{
+				"warning", "storage.db_path", shared, ".tlc/db.sqlite",
+				"tlc init --force --from-export ",
+			},
 			wantNone: []string{"project.id"},
 		},
 		{
@@ -489,8 +491,8 @@ func TestProjectImportRefusesOtherProjectID(t *testing.T) {
 					t.Fatal(serr)
 				}
 				defer func() { _ = s.Close() }()
-				tasks, _ := s.ListTasks(context.Background(), core.Query{Limit: 10, IncludeArchived: true}) //nolint:errcheck // asserted by length
-				tracks, _ := s.ListTracks(context.Background(), core.TrackQuery{})                          //nolint:errcheck // asserted by length
+				tasks, _ := s.ListTasks(context.Background(), core.Query{Limit: 10, IncludeArchived: true})
+				tracks, _ := s.ListTracks(context.Background(), core.TrackQuery{})
 				if len(tasks) != 0 || len(tracks) != 0 {
 					t.Fatalf("rows written: %d tasks, %d tracks", len(tasks), len(tracks))
 				}
@@ -563,7 +565,7 @@ func TestInitFromExportDBPathMustBeLocalOrFlagged(t *testing.T) {
 				if !isUsageErr(err) || !strings.Contains(err.Error(), "--db-path") || !strings.Contains(err.Error(), bad) {
 					t.Fatalf("want usage error showing the value and asking for --db-path, got %v", err)
 				}
-				if entries, _ := os.ReadDir(dir); len(entries) != 0 { //nolint:errcheck // asserted below
+				if entries, _ := os.ReadDir(dir); len(entries) != 0 {
 					t.Fatalf("directory not untouched: %v", entries)
 				}
 				dir, err = runInitFromExport(t, "--from-export", file, "--db-path", ".tlc/db.sqlite")
@@ -607,7 +609,7 @@ func TestInitFromExportInvalidValuesAreUsageErrors(t *testing.T) {
 				if strings.ContainsRune(err.Error(), 0x1b) {
 					t.Fatalf("raw control character in error: %q", err.Error())
 				}
-				if entries, _ := os.ReadDir(dir); len(entries) != 0 { //nolint:errcheck // asserted below
+				if entries, _ := os.ReadDir(dir); len(entries) != 0 {
 					t.Fatalf("directory not untouched: %v", entries)
 				}
 			})
@@ -618,7 +620,7 @@ func TestInitFromExportInvalidValuesAreUsageErrors(t *testing.T) {
 // The key paths init can take from a file are pinned: adding one is a
 // deliberate change that must also review what the key can do.
 func TestInitSeedAllowlistIsPinned(t *testing.T) {
-	var got []string
+	got := make([]string, 0, len(initSeedKeys))
 	for _, k := range initSeedKeys {
 		got = append(got, k.path())
 	}
