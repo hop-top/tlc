@@ -481,10 +481,14 @@ func TestProjectImportRefusesOtherProjectID(t *testing.T) {
 				if !isUsageErr(err) {
 					t.Fatalf("want usage error, got %v\n%s", err, out)
 				}
-				for _, w := range []string{"other/project", "acme/widgets", "tlc init --force --from-export " + file} {
+				for _, w := range []string{"other/project", "acme/widgets"} {
 					if !strings.Contains(err.Error(), w) {
 						t.Errorf("error lacks %q: %v", w, err)
 					}
+				}
+				// The recovery hint only works for a file that carries config.
+				if hint := strings.Contains(err.Error(), "--from-export"); hint != withConfig {
+					t.Errorf("--from-export hint present = %v, want %v: %v", hint, withConfig, err)
 				}
 				s, serr := getStorageRaw()
 				if serr != nil {
