@@ -177,10 +177,12 @@ func checkExportProjectID(file string, exp *core.ProjectExport) error {
 	if det.ProjectID == exp.ProjectID {
 		return nil
 	}
-	return output.UsageError(fmt.Sprintf(
-		"project import: %s belongs to project %q, this project is %q; "+
-			"recreate the config with: tlc init --force --from-export %s",
-		file, exp.ProjectID, det.ProjectID, file))
+	msg := fmt.Sprintf("project import: %s belongs to project %q, this project is %q",
+		file, exp.ProjectID, det.ProjectID)
+	if len(exp.Config) > 0 {
+		msg += "; recreate the config with: tlc init --force --from-export " + file
+	}
+	return output.UsageError(msg)
 }
 
 func splitConfigKey(key string) []string {
