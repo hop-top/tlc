@@ -69,6 +69,10 @@ Authoring convention: see [Story → e2e test linkage](../conventions/stories.md
 - [094 - Recipe Test Gates](094-recipe-test-gates.md)
   — Scripted human decisions in `tlc recipe test`; create-time `when:`
 
+#### Project Data (095-099)
+- [095 - Project Export and Import](095-project-export-import.md)
+  — Tasks, tracks, logs, counters and track documents between databases
+
 #### Specialized Topics
 - [user-stories-taskflow-0.1.md](user-stories-taskflow-0.1.md)
   — Flow execution semantics and edge cases
@@ -85,6 +89,7 @@ Authoring convention: see [Story → e2e test linkage](../conventions/stories.md
 - [030 - TUI Navigation](030-tui-navigation.md)
 - [070 - Track Creation & Lifecycle](070-track-creation-lifecycle.md)
 - [071 - Track Listing & Detail](071-track-listing-detail.md)
+- [095 - Project Export and Import](095-project-export-import.md)
 
 #### [AI Agent](../personas/ai-agent.md)
 - [001 - Task Creation](001-task-creation.md) (task data available for claiming)
@@ -105,6 +110,7 @@ Authoring convention: see [Story → e2e test linkage](../conventions/stories.md
 - [091 - HTTP API Task Operations](091-http-api-task-operations.md)
 - [092 - HTTP API Track Operations](092-http-api-track-operations.md)
 - [094 - Recipe Test Gates](094-recipe-test-gates.md)
+- [095 - Project Export and Import](095-project-export-import.md)
 
 #### [Team Lead](../personas/team-lead.md)
 - [002 - Task Listing](002-task-listing.md) (filtering and reporting)
@@ -121,6 +127,7 @@ Authoring convention: see [Story → e2e test linkage](../conventions/stories.md
 - [071 - Track Listing & Detail](071-track-listing-detail.md)
 - [072 - Task-Track Integration](072-task-track-integration.md)
 - [073 - Project Health & Plan Linkage](073-project-health-plan-linkage.md)
+- [095 - Project Export and Import](095-project-export-import.md)
 
 #### [Test Engineer](../personas/test-engineer.md)
 - [001 - Task Creation](001-task-creation.md) (E2E validation)
