@@ -88,7 +88,7 @@ func treeSnapshot(t *testing.T, root string) map[string]string {
 		if err != nil {
 			return err
 		}
-		rel, _ := filepath.Rel(root, p) //nolint:errcheck // p is under root
+		rel, _ := filepath.Rel(root, p)
 		// The process log and its directory are created by the root
 		// command's logger setup for every invocation, whatever the
 		// command; they are not init's writes.
@@ -332,7 +332,7 @@ func registryRow(t *testing.T, dbPath, id string) string {
 	if p == nil {
 		return ""
 	}
-	b, _ := json.Marshal(p) //nolint:errcheck // plain struct
+	b, _ := json.Marshal(p)
 	return string(b)
 }
 
@@ -385,7 +385,7 @@ func TestInitDryRun_StructuredFormat(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &doc); err != nil {
 		t.Fatalf("stdout is not one JSON document: %v\n%s", err, out)
 	}
-	var targets []string
+	targets := make([]string, 0, len(doc.Effects))
 	for _, e := range doc.Effects {
 		targets = append(targets, e.Target)
 	}
