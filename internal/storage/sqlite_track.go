@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -447,4 +448,72 @@ func scanTrackFromRows(rows *sql.Rows) (*core.Track, error) {
 	}
 
 	return &track, nil
+}
+
+// RaiseSequences lifts the per-project task and track counters to at
+// least the given next-allocation values. A counter already at or above
+// the requested value is left alone, so the call can never lower one
+// and is safe to repeat. A value of zero or less leaves that counter
+// untouched.
+func (s *SQLiteStorage) RaiseSequences(ctx context.Context, projectID string, nextTask, nextTrack int64) error {
+	projectID = sequenceKey(projectID)
+	return s.withWriteTransaction(ctx, func(tx *sql.Tx) error {
+		for _, c := range []struct {
+			table string
+			next  int64
+		}{
+			{"task_sequences", nextTask},
+			{"track_sequences", nextTrack},
+		} {
+			if c.next <= 0 {
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, fmt.Sprintf(
+				`INSERT OR IGNORE INTO %s (project_id, next_id) VALUES (?, 1)`, c.table),
+				projectID); err != nil {
+				return fmt.Errorf("ensure %s row: %w", c.table, err)
+			}
+			if _, err := tx.ExecContext(ctx, fmt.Sprintf(
+				`UPDATE %s SET next_id = ? WHERE project_id = ? AND next_id < ?`, c.table),
+				c.next, projectID, c.next); err != nil {
+				return fmt.Errorf("raise %s: %w", c.table, err)
+			}
+		}
+		return nil
+	})
+}
+
+// SequenceCounters reports the next-allocation values for projectID's
+// task and track counters. A missing counter row reads as 1, the value
+// the first allocation would receive.
+func (s *SQLiteStorage) SequenceCounters(ctx context.Context, projectID string) (nextTask, nextTrack int64, err error) {
+	projectID = sequenceKey(projectID)
+	read := func(table string) (int64, error) {
+		var n int64
+		err := s.db.QueryRowContext(ctx, fmt.Sprintf(
+			`SELECT next_id FROM %s WHERE project_id = ?`, table), projectID).Scan(&n)
+		if errors.Is(err, sql.ErrNoRows) {
+			return 1, nil
+		}
+		if err != nil {
+			return 0, fmt.Errorf("read %s: %w", table, err)
+		}
+		return n, nil
+	}
+	if nextTask, err = read("task_sequences"); err != nil {
+		return 0, 0, err
+	}
+	if nextTrack, err = read("track_sequences"); err != nil {
+		return 0, 0, err
+	}
+	return nextTask, nextTrack, nil
+}
+
+// sequenceKey is the counter-table key for projectID: the global bucket's
+// empty ID is stored as "default".
+func sequenceKey(projectID string) string {
+	if projectID == "" {
+		return "default"
+	}
+	return projectID
 }

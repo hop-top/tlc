@@ -872,9 +872,7 @@ func allocCounterSeqInTx(
 	label string,
 	projectID string,
 ) (int, error) {
-	if projectID == "" {
-		projectID = "default"
-	}
+	projectID = sequenceKey(projectID)
 
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`
 		INSERT OR IGNORE INTO %s (project_id, next_id)

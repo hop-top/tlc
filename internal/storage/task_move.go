@@ -207,9 +207,7 @@ func insertLogInTx(ctx context.Context, tx *sql.Tx, projectID, taskID string, l 
 // PeekNextTaskSeq reports the sequence the next task created in
 // projectID would receive, without reserving it.
 func (s *SQLiteStorage) PeekNextTaskSeq(ctx context.Context, projectID string) (int64, error) {
-	if projectID == "" {
-		projectID = "default"
-	}
+	projectID = sequenceKey(projectID)
 	var n int64
 	err := s.db.QueryRowContext(ctx,
 		"SELECT next_id FROM task_sequences WHERE project_id = ?", projectID).Scan(&n)
