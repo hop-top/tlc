@@ -212,12 +212,12 @@ func runInit(cmd *cobra.Command, storageBackend *string, dbPath *string, force *
 	}
 
 	if dryRunSkipsWrite(cmd) {
-		return previewInit(cmd, initPreviewInput{
+		return previewInit(cmd, seed.preview(cmd, initPreviewInput{
 			cwd: cwd, configDir: configDir, configDirName: configDirName,
 			mode: mode, force: *force, storageBackend: *storageBackend,
 			dbPath: *dbPath, fallbackMode: *fallbackMode,
 			duplicateIDStrategy: *duplicateIDStrategy,
-		})
+		}))
 	}
 
 	if err := os.MkdirAll(configDir, 0o750); err != nil {

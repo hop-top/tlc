@@ -28,6 +28,8 @@ type initPreviewInput struct {
 	storageBackend, dbPath        string
 	fallbackMode                  string
 	duplicateIDStrategy           string
+	// projectID is the id an export file supplies; empty means detect.
+	projectID string
 }
 
 // previewLine is one row of the preview: a label for the text form and,
@@ -65,7 +67,10 @@ func previewInit(cmd *cobra.Command, in initPreviewInput) error {
 
 	// Project id, with the duplicate-id decision a real run makes.
 	registryDB := registryDatabasePath()
-	detectedID := core.DetectProjectID()
+	detectedID := in.projectID
+	if detectedID == "" {
+		detectedID = core.DetectProjectID()
+	}
 	finalID, idNote := previewProjectID(cmd, in, registryDB, detectedID, &warnings)
 	lines = append(lines, previewLine{label: "Project ID", text: finalID + idNote})
 
