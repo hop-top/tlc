@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"gopkg.in/yaml.v3"
 	kitcli "hop.top/kit/go/console/cli"
 	"hop.top/tlc/internal/config"
 	"hop.top/tlc/internal/core"
@@ -70,10 +71,7 @@ func previewInit(cmd *cobra.Command, in initPreviewInput) error {
 
 	// Storage.
 	backend := in.storageBackend
-	dbText := registryDB + " (global default)"
-	if in.dbPath != "" {
-		dbText = in.dbPath
-	}
+	dbText := newConfigDatabaseText(in, configFile)
 	lines = append(lines, previewLine{
 		label: "Storage",
 		text:  fmt.Sprintf("%s, database %s", backend, dbText),
@@ -137,6 +135,83 @@ func printInitPreview(w io.Writer, cwd string, lines []previewLine, warnings []s
 	for _, msg := range warnings {
 		_, _ = fmt.Fprintf(w, "  Note:       %s\n", msg)
 	}
+}
+
+// newConfigDatabaseText describes the database the config a real run
+// writes resolves to, and what that run drops from the config it replaces.
+//
+// It is not the registry database: the effective viper value includes the
+// project config about to be overwritten, so a path that file sets would
+// be reported for a config that no longer sets it.
+func newConfigDatabaseText(in initPreviewInput, configFile string) string {
+	old := existingConfigDBPath(configFile)
+	var text string
+	switch {
+	case in.dbPath != "":
+		text = in.dbPath
+		if old != "" && old != in.dbPath {
+			text += fmt.Sprintf(" (replaces storage.db_path %q in the current config)", old)
+		}
+		return text
+	default:
+		inherited := inheritedDBPath(configFile)
+		if inherited != "" {
+			text = inherited + " (from the environment or another config)"
+		} else {
+			text = filepath.Join(config.UserDataDir(), "db.sqlite") + " (global default)"
+		}
+	}
+	if old != "" {
+		text += fmt.Sprintf(" (storage.db_path %q in the current config is dropped)", old)
+	}
+	return text
+}
+
+// existingConfigDBPath reads storage.db_path from the config file a
+// real run would overwrite; "" when absent or unreadable.
+func existingConfigDBPath(configFile string) string {
+	data, err := os.ReadFile(configFile)
+	if err != nil {
+		return ""
+	}
+	var doc struct {
+		Storage struct {
+			DBPath string `yaml:"db_path"`
+		} `yaml:"storage"`
+	}
+	if yaml.Unmarshal(data, &doc) != nil {
+		return ""
+	}
+	return doc.Storage.DBPath
+}
+
+// inheritedDBPath resolves storage.db_path the way initConfig layers it,
+// leaving out the project config that is about to be replaced: the
+// environment, then the user and system config, then any other project
+// config in the cascade.
+func inheritedDBPath(replaced string) string {
+	v := viper.New()
+	v.SetEnvPrefix("TLC")
+	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+	v.AutomaticEnv()
+	v.SetConfigType("yaml")
+	v.SetConfigName("config")
+	if dir, err := config.UserConfigDir(); err == nil {
+		v.AddConfigPath(dir)
+	}
+	v.AddConfigPath(config.SystemConfigDir())
+	_ = v.ReadInConfig() //nolint:errcheck // an absent base config is normal
+	if cwd, err := os.Getwd(); err == nil {
+		configs, _ := resolveProjectConfigs(cwd, resolveProjectConfigBoundary(cwd), config.DetectMode()) //nolint:errcheck // a conflict was refused before the preview
+		for i := len(configs) - 1; i >= 0; i-- {
+			if filepath.Clean(configs[i]) == filepath.Clean(replaced) {
+				continue
+			}
+			v.SetConfigFile(configs[i])
+			_ = v.MergeInConfig() //nolint:errcheck // unreadable layers are skipped, as initConfig does
+		}
+	}
+	return v.GetString("storage.db_path")
 }
 
 // registryDatabasePath is the database a real run registers the project
