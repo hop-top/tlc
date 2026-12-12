@@ -114,10 +114,13 @@ type initSeed struct {
 // run it before writing anything.
 func loadInitSeed(cmd *cobra.Command) (*initSeed, error) {
 	path, err := cmd.Flags().GetString(initFromExportFlag)
-	if err != nil || path == "" {
+	if err != nil {
+		return nil, fmt.Errorf("init: --from-export: %w", err)
+	}
+	if path == "" {
 		return nil, nil //nolint:nilnil // no flag, no seed
 	}
-	data, err := os.ReadFile(path) //nolint:gosec // path is the user's own export file
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, output.UsageError(fmt.Sprintf("init: --from-export: cannot read %s: %v", path, err))
 	}
@@ -128,7 +131,7 @@ func loadInitSeed(cmd *cobra.Command) (*initSeed, error) {
 	if len(exp.Config) == 0 {
 		return nil, output.UsageError(fmt.Sprintf("init: --from-export: %s has no config (exported before configs were included)", path))
 	}
-	cfg, _ := normalizeConfigValue(exp.Config).(map[string]any)
+	cfg := normalizeConfigMap(exp.Config)
 
 	seed := &initSeed{values: map[[2]string]any{}}
 	taken := map[string]map[string]bool{}
