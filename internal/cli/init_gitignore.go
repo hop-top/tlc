@@ -10,7 +10,7 @@ import (
 // innerGitignoreEntries are the lines init keeps in <config dir>/.gitignore:
 // projected task files, the project database with its WAL sidecars, and
 // the pre-migration backups.
-var innerGitignoreEntries = []string{"tasks/", "*.sqlite", "*.sqlite-wal", "*.sqlite-shm", ".dbs/"}
+var innerGitignoreEntries = []string{"tasks/", "*.sqlite", "*.sqlite-wal", "*.sqlite-shm", "*.sqlite-journal", ".dbs/"}
 
 // missingGitignoreEntries returns the entries of innerGitignoreEntries
 // that no line of content spells exactly.
