@@ -11,7 +11,7 @@ import (
 )
 
 // seedTasksIn stores n tasks for projectID in dbPath; the task with seq i
-// has typeid "<prefix>_<i>".
+// has typeid "<prefix>_<letter>" (a for seq 1, b for seq 2, ...).
 func seedTasksIn(t *testing.T, dbPath, projectID, prefix string, n int) {
 	t.Helper()
 	for i := 1; i <= n; i++ {

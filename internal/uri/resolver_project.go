@@ -172,7 +172,8 @@ var taskAliasRe = regexp.MustCompile(`^T-(\d+)$`)
 
 // findTaskIn looks taskID up in db within projectID. A T-NNNN display
 // alias is matched against the project's seq; a row stored under that
-// literal id (written before seqs were allocated) is accepted next. Any
+// literal id (written before seqs were allocated) is accepted next; drop that
+// fallback once no database holds rows with seq unset. Any
 // other form is matched against the id.
 func findTaskIn(ctx context.Context, db *storage.SQLiteStorage, projectID, taskID string) (*core.Task, error) {
 	if seq, ok := aliasSeq(taskID); ok {
