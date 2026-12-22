@@ -260,3 +260,14 @@ func TestProjectRepair_TableOutputHidesOkRows(t *testing.T) {
 		t.Errorf("--all does not list ok rows:\n%s", out)
 	}
 }
+
+func TestProjectRepair_YesWithDryRunSaysNothingApplied(t *testing.T) {
+	f, _ := repairWorld(t)
+	out, code := f.run(t, "project", "repair", "--yes", "--dry-run")
+	if code != 0 {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+	if !strings.Contains(out, "Nothing re-pointed") {
+		t.Errorf("--yes --dry-run applied nothing but did not say so:\n%s", out)
+	}
+}

@@ -223,10 +223,8 @@ func inheritedDBPath(replaced string) string {
 // once init has written its config: --db-path when given, else
 // whatever storage.db_path resolves to without the project config init
 // is about to replace, else the global default. This is what the
-// registry row must record. A project whose config resolves to the
-// global database used to be registered at its (never created) local
-// .tlc/db.sqlite, so every cross-project reference to it looked up an
-// empty database.
+// registry row must record, so a cross-project reference finds the
+// project's tasks.
 //
 // A relative path is made absolute against cwd, the directory init was
 // invoked from, so the row means the same thing to every later reader.
