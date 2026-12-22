@@ -39,7 +39,9 @@ func TestErrProjectNotFound(t *testing.T) {
 	if !strings.Contains(msg, "hop-top/tlc") {
 		t.Errorf("expected project ID in error: %q", msg)
 	}
-	if !strings.Contains(msg, "tlc init") {
-		t.Errorf("expected actionable hint 'tlc init' in error: %q", msg)
+	for _, hint := range []string{"tlc project list", "tlc project register"} {
+		if !strings.Contains(msg, hint) {
+			t.Errorf("expected actionable hint %q in error: %q", hint, msg)
+		}
 	}
 }

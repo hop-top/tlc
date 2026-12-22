@@ -175,7 +175,7 @@ var ProjectRepairCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		s, err := getStorageRaw()
+		s, err := getRegistryStorage()
 		if err != nil {
 			return err
 		}
@@ -186,7 +186,7 @@ var ProjectRepairCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("failed to list projects: %w", err)
 		}
-		registryDB := registryDatabasePath()
+		registryDB := s.Path()
 		verdicts, warnings := analyzeRegistry(ctx, registryDB, rows)
 
 		if len(args) > 0 {

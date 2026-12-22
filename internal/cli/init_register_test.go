@@ -34,6 +34,7 @@ func TestInitCmd_RegistersNewProject(t *testing.T) {
 	dbFile := filepath.Join(tmpDir, "test-global.sqlite")
 	viper.Set("storage.backend", "sqlite")
 	viper.Set("storage.db_path", dbFile)
+	t.Setenv("TLC_STORAGE_DB_PATH", dbFile) // the registry follows the override
 
 	cmd := newTestCmd()
 	cmd.AddCommand(newTestInitCmd())
@@ -130,6 +131,7 @@ func TestInitCmd_ReconnectsExistingProject(t *testing.T) {
 
 	viper.Set("storage.backend", "sqlite")
 	viper.Set("storage.db_path", dbFile)
+	t.Setenv("TLC_STORAGE_DB_PATH", dbFile) // the registry follows the override
 
 	cmd := newTestCmd()
 	cmd.AddCommand(newTestInitCmd())

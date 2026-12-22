@@ -209,7 +209,7 @@ func TestTaskUpdate_CrossDBBlockedBy_UnknownProject(t *testing.T) {
 		t.Fatalf("expected error for unknown project, got nil; output=%s", buf.String())
 	}
 	combined := err.Error() + buf.String()
-	if !contains(combined, "ghost") || !contains(combined, "not found") {
+	if !contains(combined, "ghost") || !contains(combined, "not in the global registry") {
 		t.Fatalf("expected error to mention unknown project; got: %s", combined)
 	}
 }

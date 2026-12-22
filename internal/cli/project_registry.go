@@ -94,7 +94,7 @@ var ProjectRegisterCmd = &cobra.Command{
 		if projectRegDBPath == "" {
 			return output.UsageError("project register: --db-path is required")
 		}
-		s, err := getStorageRaw()
+		s, err := getRegistryStorage()
 		if err != nil {
 			return err
 		}
@@ -173,7 +173,7 @@ var ProjectUpdateCmd = &cobra.Command{
 		if upd.DBPath == nil && upd.SpaceURI == nil && upd.Label == nil && upd.Status == nil {
 			return output.UsageError("project update: nothing to change; pass --db-path, --space-uri, --label or --status")
 		}
-		s, err := getStorageRaw()
+		s, err := getRegistryStorage()
 		if err != nil {
 			return err
 		}
@@ -241,7 +241,7 @@ var ProjectRmCmd = &cobra.Command{
 			return err
 		}
 		id := args[0]
-		s, err := getStorageRaw()
+		s, err := getRegistryStorage()
 		if err != nil {
 			return err
 		}

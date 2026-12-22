@@ -89,7 +89,11 @@ func (r *Resolver) projectRecipesDir(ctx context.Context, projectID string) stri
 	if r.storage == nil {
 		return ""
 	}
-	regProj, err := r.storage.LookupProject(ctx, projectID)
+	reg, err := r.storage.Registry()
+	if err != nil {
+		return ""
+	}
+	regProj, err := reg.LookupProject(ctx, projectID)
 	if err != nil || regProj == nil || regProj.DBPath == "" {
 		return ""
 	}

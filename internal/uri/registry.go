@@ -63,7 +63,11 @@ func projectCompletion(s *storage.SQLiteStorage) scheme.TypeRegistration {
 	return scheme.TypeRegistration{
 		Name: "project",
 		Completer: func(ctx context.Context, prefix string) ([]string, error) {
-			projects, err := s.ListAllProjects(ctx)
+			reg, err := s.Registry()
+			if err != nil {
+				return nil, fmt.Errorf("project registry: %w", err)
+			}
+			projects, err := reg.ListAllProjects(ctx)
 			if err != nil {
 				return nil, err
 			}
@@ -177,4 +181,3 @@ func tagCompletion(s *storage.SQLiteStorage) scheme.TypeRegistration {
 		},
 	}
 }
-

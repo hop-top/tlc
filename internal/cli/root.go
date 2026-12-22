@@ -1263,6 +1263,7 @@ func getStorageRaw() (*storage.SQLiteStorage, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to create sqlite storage: %w", err)
 	}
+	attachRegistry(s)
 	return s, nil
 }
 
@@ -1276,7 +1277,23 @@ func touchProjectIfNeeded(s *storage.SQLiteStorage) {
 		if det == nil || !det.InProject || det.ProjectID == "" {
 			return
 		}
-		if err := s.TouchProject(context.Background(), det.ProjectID); err != nil {
+		reg := s
+		if !sameDatabase(s.Path(), registryDBPath()) {
+			// last_seen_at lives in the global registry. A registry that
+			// does not exist yet has no row to touch; do not create one
+			// for a bookkeeping write.
+			if _, err := os.Stat(registryDBPath()); err != nil {
+				return
+			}
+			g, err := openGlobalRegistry()
+			if err != nil {
+				log.Warn("Failed to touch project", "project", det.ProjectID, "error", err)
+				return
+			}
+			defer func() { _ = g.Close() }()
+			reg = g
+		}
+		if err := reg.TouchProject(context.Background(), det.ProjectID); err != nil {
 			log.Warn("Failed to touch project", "project", det.ProjectID, "error", err)
 		}
 	})

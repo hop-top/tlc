@@ -106,7 +106,11 @@ func (r *Resolver) ResolveTask(ctx context.Context, input string) (*ResolvedTask
 	}
 
 	// Look up project in registry with fuzzy fallbacks (label, prefix).
-	regProj, err := ResolveProjectRef(ctx, r.storage, projectID)
+	reg, err := r.storage.Registry()
+	if err != nil {
+		return nil, fmt.Errorf("project registry: %w", err)
+	}
+	regProj, err := ResolveProjectRef(ctx, reg, projectID)
 	if err != nil {
 		return nil, err
 	}

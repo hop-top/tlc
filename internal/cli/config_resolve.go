@@ -7,9 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/spf13/viper"
 	"hop.top/tlc/internal/config"
-	"hop.top/tlc/internal/storage"
 )
 
 // resolveConfigFlag resolves the -c / --config flag value to a config
@@ -70,11 +68,7 @@ func errConfigNotFound(name string) error {
 var resolveConfigShortname = resolveConfigShortnameDefault
 
 func resolveConfigShortnameDefault(shortname string) (string, error) {
-	dbPath := viper.GetString("storage.db_path")
-	if dbPath == "" {
-		dbPath = filepath.Join(config.UserDataDir(), dbFileName())
-	}
-	s, err := storage.NewSQLiteStorage(dbPath)
+	s, err := openGlobalRegistry()
 	if err != nil {
 		return "", errConfigNotFound(shortname)
 	}
