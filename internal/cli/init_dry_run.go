@@ -149,25 +149,9 @@ func printInitPreview(w io.Writer, cwd string, lines []previewLine, warnings []s
 // project config about to be overwritten, so a path that file sets would
 // be reported for a config that no longer sets it.
 func newConfigDatabaseText(in initPreviewInput, configFile string) string {
-	old := existingConfigDBPath(configFile)
-	var text string
-	switch {
-	case in.dbPath != "":
-		text = in.dbPath
-		if old != "" && old != in.dbPath {
-			text += fmt.Sprintf(" (replaces storage.db_path %q in the current config)", old)
-		}
-		return text
-	default:
-		inherited := inheritedDBPath(configFile)
-		if inherited != "" {
-			text = inherited + " (from the environment or another config)"
-		} else {
-			text = filepath.Join(config.UserDataDir(), "db.sqlite") + " (global default)"
-		}
-	}
-	if old != "" {
-		text += fmt.Sprintf(" (storage.db_path %q in the current config is dropped)", old)
+	text := in.dbPath
+	if old := existingConfigDBPath(configFile); old != "" && old != in.dbPath {
+		text += fmt.Sprintf(" (replaces storage.db_path %q in the current config)", old)
 	}
 	return text
 }
@@ -190,63 +174,16 @@ func existingConfigDBPath(configFile string) string {
 	return doc.Storage.DBPath
 }
 
-// inheritedDBPath resolves storage.db_path the way initConfig layers it,
-// leaving out the project config that is about to be replaced: the
-// environment, then the user and system config, then any other project
-// config in the cascade.
-func inheritedDBPath(replaced string) string {
-	v := viper.New()
-	v.SetEnvPrefix("TLC")
-	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
-	v.AutomaticEnv()
-	v.SetConfigType("yaml")
-	v.SetConfigName("config")
-	if dir, err := config.UserConfigDir(); err == nil {
-		v.AddConfigPath(dir)
+// resolvedInitDBPath is the absolute form of the database path init
+// records: a relative path is anchored at cwd, the directory init was
+// invoked from, so the registry row means the same thing to every later
+// reader. This is what the row holds, so a cross-project reference finds
+// the project's tasks.
+func resolvedInitDBPath(cwd, chosen string) string {
+	if !filepath.IsAbs(chosen) {
+		chosen = filepath.Join(cwd, chosen)
 	}
-	v.AddConfigPath(config.SystemConfigDir())
-	_ = v.ReadInConfig() //nolint:errcheck // an absent base config is normal
-	if cwd, err := os.Getwd(); err == nil {
-		configs, _ := resolveProjectConfigs(cwd, resolveProjectConfigBoundary(cwd), config.DetectMode()) //nolint:errcheck // a conflict was refused before the preview
-		for i := len(configs) - 1; i >= 0; i-- {
-			if filepath.Clean(configs[i]) == filepath.Clean(replaced) {
-				continue
-			}
-			v.SetConfigFile(configs[i])
-			_ = v.MergeInConfig() //nolint:errcheck // unreadable layers are skipped, as initConfig does
-		}
-	}
-	return v.GetString("storage.db_path")
-}
-
-// resolvedInitDBPath is the database the project's tasks will live in
-// once init has written its config: --db-path when given, else
-// whatever storage.db_path resolves to without the project config init
-// is about to replace, else the global default. This is what the
-// registry row must record, so a cross-project reference finds the
-// project's tasks.
-//
-// A relative path is made absolute against cwd, the directory init was
-// invoked from, so the row means the same thing to every later reader.
-func resolvedInitDBPath(cwd, flagPath, configFile string) string {
-	p := flagPath
-	if p == "" {
-		p = viper.GetString("storage.db_path")
-		// The value came from the config init is replacing; the new
-		// config will not carry it, so look beneath it.
-		if old := existingConfigDBPath(configFile); old != "" && old == p {
-			p = inheritedDBPath(configFile)
-		} else {
-			p = resolveStorageDBPath(p)
-		}
-	}
-	if p == "" {
-		p = filepath.Join(config.UserDataDir(), "db.sqlite")
-	}
-	if !filepath.IsAbs(p) {
-		p = filepath.Join(cwd, p)
-	}
-	return filepath.Clean(p)
+	return filepath.Clean(chosen)
 }
 
 // taskDatabasePath is the database a real run keeps tasks in:
@@ -354,7 +291,7 @@ func previewRegistry(in initPreviewInput, registryDB, projectID, configFile stri
 	if viper.GetString("storage.backend") != backendSQLite {
 		return previewLine{label: "Registry", text: "none (unsupported global storage backend)"}
 	}
-	projDB := resolvedInitDBPath(in.cwd, in.dbPath, configFile)
+	projDB := resolvedInitDBPath(in.cwd, in.dbPath)
 	registered := registeredProjectPath(registryDB, projectID)
 	switch {
 	case registered != "":
