@@ -213,6 +213,14 @@ func runInit(cmd *cobra.Command, storageBackend *string, dbPath *string, force *
 	// global database under --global, else the export's path, else the
 	// project's own database inside its config dir.
 	chosenDB := chooseInitDBPath(seed, configDir, *dbPath, initGlobal)
+	if *dbPath == "" && !initGlobal && seed != nil {
+		if _, fromFile := seed.values[[2]string{"storage", "db_path"}]; fromFile {
+			if err := checkSeedDBPathInside(cwd, chosenDB); err != nil {
+				return output.UsageError("init: --from-export: storage.db_path " + err.Error() +
+					"; pass --db-path or --global to say where the database lives")
+			}
+		}
+	}
 
 	if dryRunSkipsWrite(cmd) {
 		return previewInit(cmd, seed.preview(cmd, initPreviewInput{
@@ -335,6 +343,10 @@ func runInit(cmd *cobra.Command, storageBackend *string, dbPath *string, force *
 		return fmt.Errorf("failed to marshal config: %w", err)
 	}
 
+	if err := createProjectDB(cwd, finalCfg); err != nil {
+		return err
+	}
+
 	configFilePath := filepath.Join(configDir, "config.yaml")
 	if err := os.WriteFile(configFilePath, data, 0o600); err != nil {
 		return fmt.Errorf("failed to write config.yaml: %w", err)
@@ -346,27 +358,15 @@ func runInit(cmd *cobra.Command, storageBackend *string, dbPath *string, force *
 	// alongside every other write.
 	ensureGitignoreEntry(cwd, configDirName+"/", track)
 
-	// Ensure tasks/ is in the config dir's .gitignore so projected task
-	// files are never tracked, even when the user commits .tlc/ itself.
+	// Keep projected task files and the sqlite database (plus its WAL
+	// sidecars and backups) out of git even when the user commits .tlc/.
 	innerGitignore := filepath.Join(configDir, ".gitignore")
 	innerContent, _ := os.ReadFile(innerGitignore) //nolint:errcheck // file may not exist yet
-	if !strings.Contains(string(innerContent), "tasks/") {
-		igf, err := os.OpenFile(innerGitignore, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-		if err != nil {
-			log.Warn("Failed to open inner .gitignore", "error", err)
-		} else {
-			entry := "tasks/\n"
-			if len(innerContent) > 0 && !strings.HasSuffix(string(innerContent), "\n") {
-				entry = "\n" + entry
-			}
-			if _, err := igf.WriteString(entry); err != nil {
-				log.Warn("Failed to update inner .gitignore", "error", err)
-			}
-			_ = igf.Close()
+	if missing := missingGitignoreEntries(string(innerContent)); len(missing) > 0 {
+		if err := appendGitignoreEntries(innerGitignore, string(innerContent), missing); err != nil {
+			log.Warn("Failed to update inner .gitignore", "error", err)
 		}
 	}
-
-	createProjectDB(cwd, finalCfg)
 
 	log.Info("Initialized TLC", "directory", filepath.Base(os.Getenv("PWD")), "project_id", finalProjectID, "mode", mode)
 	return nil
@@ -557,30 +557,29 @@ func chooseInitDBPath(seed *initSeed, configDir, flagPath string, global bool) s
 // createProjectDB creates the database the final config points at when
 // it is a sqlite file that does not exist yet, so the project is usable
 // at once. An existing file is left alone.
-func createProjectDB(cwd string, cfg map[string]interface{}) {
+func createProjectDB(cwd string, cfg map[string]interface{}) error {
 	if b, ok := configLookup(cfg, "storage", "backend"); ok && b != backendSQLite {
-		return
+		return nil
 	}
 	chosen, ok := configLookup(cfg, "storage", "db_path")
 	if !ok {
-		return
+		return nil
 	}
 	str, _ := chosen.(string) //nolint:errcheck // written by init as a string
 	if str == "" {
-		return
+		return nil
 	}
 	p := resolvedInitDBPath(cwd, str)
 	if fileExists(p) {
-		return
+		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
-		log.Warn("Failed to create database directory", "error", err)
-		return
+		return fmt.Errorf("failed to create database directory for %s: %w", p, err)
 	}
 	db, err := storage.NewSQLiteStorage(p)
 	if err != nil {
-		log.Warn("Failed to create project database", "path", p, "error", err)
-		return
+		return fmt.Errorf("failed to create project database %s: %w", p, err)
 	}
 	_ = db.Close()
+	return nil
 }

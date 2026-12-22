@@ -14,6 +14,7 @@ import (
 // TestInitCmd tests tlc init command functionality
 // Tests basic init, --track flag, .gitignore handling, and config structure.
 func TestInitCmd(t *testing.T) {
+	customDB := filepath.Join(t.TempDir(), "path.db")
 	tests := []struct {
 		name               string
 		setupGit           bool
@@ -115,7 +116,7 @@ func TestInitCmd(t *testing.T) {
 		{
 			name:     "init with custom db-path",
 			setupGit: false,
-			args:     []string{"init", "--db-path", "/custom/path.db"},
+			args:     []string{"init", "--db-path", customDB},
 			wantErr:  false,
 			validateConfig: func(t *testing.T, tlcDir string) {
 				configPath := filepath.Join(tlcDir, "config.yaml")
@@ -130,8 +131,8 @@ func TestInitCmd(t *testing.T) {
 				}
 
 				if storageCfg, ok := config["storage"].(map[string]interface{}); ok {
-					if dbPath, ok := storageCfg["db_path"].(string); !ok || dbPath != "/custom/path.db" {
-						t.Errorf("expected db_path /custom/path.db, got %v", storageCfg["db_path"])
+					if dbPath, ok := storageCfg["db_path"].(string); !ok || dbPath != customDB {
+						t.Errorf("expected db_path %s, got %v", customDB, storageCfg["db_path"])
 					}
 				}
 			},

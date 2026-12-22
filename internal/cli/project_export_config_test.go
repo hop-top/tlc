@@ -225,8 +225,9 @@ func TestInitFromExportWritesTheSourceConfig(t *testing.T) {
 func TestInitFromExportExplicitFlagsWinOverTheFile(t *testing.T) {
 	withTestLock(func() {
 		file := exportFileWithConfig(t, "in.yaml", sourceConfigYAML, false)
+		elsewhere := filepath.Join(t.TempDir(), "db.sqlite")
 		dir, err := runInitFromExport(t, "--from-export", file,
-			"--db-path", "/elsewhere/db.sqlite", "--storage", "sqlite",
+			"--db-path", elsewhere, "--storage", "sqlite",
 			"--fallback-mode", "auto", "--duplicate-id-strategy", "share")
 		if err != nil {
 			t.Fatalf("init: %v", err)
@@ -234,7 +235,7 @@ func TestInitFromExportExplicitFlagsWinOverTheFile(t *testing.T) {
 		got := readExportYAML(t, filepath.Join(dir, ".tlc", "config.yaml"))
 		want := configMap(t, sourceConfigYAML)
 		delete(want, "inbox")
-		want["storage"].(map[string]any)["db_path"] = "/elsewhere/db.sqlite"
+		want["storage"].(map[string]any)["db_path"] = elsewhere
 		want["project"].(map[string]any)["fallback_mode"] = "auto"
 		want["project"].(map[string]any)["duplicate_id_strategy"] = "share"
 		if !reflect.DeepEqual(got, want) {

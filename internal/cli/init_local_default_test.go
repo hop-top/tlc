@@ -238,3 +238,81 @@ func TestInit_FromExportDSNPathIsUsageError(t *testing.T) {
 	}
 	assertTreeUnchanged(t, before, treeSnapshot(t, f.home))
 }
+
+func TestInit_InnerGitignoreCoversDatabaseFiles(t *testing.T) {
+	f := newInitDryRunFixture(t)
+	inner := filepath.Join(f.proj, ".tlc", ".gitignore")
+	if err := os.MkdirAll(filepath.Dir(inner), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	// A pre-existing, partly matching file without a trailing newline.
+	if err := os.WriteFile(inner, []byte("tasks/\n*.sqlite"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, code := f.run(t, "init", "--force", "--dry-run"); code != 0 || !strings.Contains(out, "*.sqlite-wal") || strings.Contains(out, "append tasks/") {
+		t.Fatalf("preview should list only the missing entries, exit %d:\n%s", code, out)
+	}
+	mustInit(t, f, "--force")
+	raw, err := os.ReadFile(inner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range innerGitignoreEntries {
+		if n := strings.Count("\n"+string(raw), "\n"+want+"\n"); n != 1 {
+			t.Errorf("%q appears %d times in:\n%s", want, n, raw)
+		}
+	}
+}
+
+func TestInit_FromExportSymlinkedDBPathIsRefused(t *testing.T) {
+	outside := t.TempDir()
+	cases := map[string]func(t *testing.T, proj string) string{
+		"directory link": func(t *testing.T, proj string) string {
+			if err := os.Symlink(outside, filepath.Join(proj, "link")); err != nil {
+				t.Fatal(err)
+			}
+			return "link/new/x.sqlite"
+		},
+		"final component link": func(t *testing.T, proj string) string {
+			if err := os.Symlink(filepath.Join(outside, "t.sqlite"), filepath.Join(proj, "x.sqlite")); err != nil {
+				t.Fatal(err)
+			}
+			return "x.sqlite"
+		},
+	}
+	for name, setup := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newInitDryRunFixture(t)
+			rel := setup(t, f.proj)
+			file := filepath.Join(f.home, "link.yaml")
+			body := "version: \"1\"\nconfig:\n  storage:\n    backend: sqlite\n    db_path: " + rel + "\n"
+			if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if out, code := f.run(t, "init", "--from-export", file); code != 2 || !strings.Contains(out, "symbolic link") {
+				t.Fatalf("want usage error naming the symlink, exit %d:\n%s", code, out)
+			}
+			if entries, _ := os.ReadDir(outside); len(entries) != 0 { //nolint:errcheck // empty dir
+				t.Errorf("init wrote outside the project: %v", entries)
+			}
+			if _, err := os.Stat(initConfigPath(f)); !os.IsNotExist(err) {
+				t.Errorf("config written despite the refusal (stat err: %v)", err)
+			}
+		})
+	}
+}
+
+func TestInit_DatabaseCreateFailureFailsInit(t *testing.T) {
+	f := newInitDryRunFixture(t)
+	blocker := filepath.Join(f.home, "blocker")
+	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, code := f.run(t, "init", "--db-path", filepath.Join(blocker, "db.sqlite"))
+	if code == 0 {
+		t.Fatalf("init succeeded although the database cannot be created:\n%s", out)
+	}
+	if _, err := os.Stat(initConfigPath(f)); !os.IsNotExist(err) {
+		t.Errorf("config written although init failed (stat err: %v)", err)
+	}
+}
