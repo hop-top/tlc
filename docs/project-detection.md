@@ -189,13 +189,14 @@ duplicate-id and `.gitignore` questions.
 ### Flow
 
 1. Detect project ID from git remote (`core.DetectProjectID()`)
-2. Open global storage backend
-3. Look up `finalProjectID` via `s.LookupProject()`
+2. Open the project's task database and the global registry
+   (see Global Registry)
+3. Look up `finalProjectID` in the registry via `LookupProject()`
 4. **Existing project found** -- reconnect: call
-   `s.UpdateProjectPath()` to update `db_path` to the resolved database
+   `UpdateProjectPath()` on the registry to update `db_path` to the resolved database
    (see Inferred Fields). Logs `"Reconnected to existing project"` with
    original `registered_at` date.
-5. **No existing project** -- register: call `s.RegisterProject()`
+5. **No existing project** -- register: call `RegisterProject()` on the registry
    with inferred `space_uri`, `label`, and the resolved `db_path`. Logs
    `"Registered new project"`.
 
@@ -315,6 +316,19 @@ If auto mode doesn't create a config file:
 1. Check write permissions in current directory
 2. Verify TLC has access to create `.tlc` directory
 3. Check logs for error messages: `tlc task list --verbose`
+
+## Global Registry
+
+The `projects` table lives in one global database per user, whatever `storage.db_path` a
+project uses for its tasks: `TLC_STORAGE_DB_PATH`, else `storage.db_path` in the user-level
+config, else `<data dir>/db.sqlite`. A project with an in-repo database holds tasks only.
+Cross-project resolution, `tlc project ...`, `tlc init` and `-C <project>` all use that
+registry.
+
+A task database written before this may still hold `projects` rows. They are not read and not
+merged. When a command opens the registry from such a project it warns on stderr, naming the
+rows the registry lacks and the rows it records with another database; reconcile them with
+`tlc project list`, `tlc project register` and `tlc project update`.
 
 ## Registry Maintenance
 
