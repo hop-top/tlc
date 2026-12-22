@@ -165,7 +165,13 @@ var ProjectRepairCmd = &cobra.Command{
 		"(no known database holds tasks); unreadable.\n\n" +
 		"Reports by default, with the task count per database as evidence. --yes re-points the " +
 		"mismatched rows at the database that holds their tasks and touches nothing else; " +
-		"--dry-run keeps a --yes run read-only. Databases are only read, never created.",
+		"--dry-run keeps a --yes run read-only. Databases are only read, never created.\n\n" +
+		"--adopt-local instead scans the current project's task database and every database a " +
+		"row names for projects rows the registry should hold. A row the registry lacks is copied " +
+		"in (db_path made absolute) and deleted from the task database (adopted); a row the " +
+		"registry already holds with the same database is only deleted (duplicate removed); a row " +
+		"the registry holds with another database is left alone and reported with task counts " +
+		"(conflict). Each task database is written in one step with the registry; tasks are never moved.",
 	Annotations: map[string]string{
 		"kit/side-effect": "write-local",
 		"kit/idempotent":  "yes",
@@ -174,6 +180,9 @@ var ProjectRepairCmd = &cobra.Command{
 		format, err := registryFormat(cmd)
 		if err != nil {
 			return err
+		}
+		if projectRepairAdoptLocal {
+			return runAdoptLocal(cmd, args, format)
 		}
 		s, err := openGlobalRegistry()
 		if err != nil {
