@@ -376,13 +376,15 @@ Scans the current project's task database and every database a registry row name
 `projects` rows. Rows are never read from a task database otherwise; this is the one way to move
 them. Project ids as arguments limit the run to those rows. `--format json|yaml` gives the
 top-level keys of plain `repair` (`dry_run`, `registry`, `summary`, `rows`, optional `warnings`);
-each row carries `local_db`, `db_path`, `registry_db_path`, `evidence` task counts and `applied`.
+each row carries `local_db`, `db_path`, `registry_db_path`, `evidence` task counts, `applied` and,
+for a stale row, `reason`.
 
 | Verdict | Meaning | `--yes` |
 |---------|---------|---------|
-| `adopted` | the registry lacks the id | copies the row in, `db_path` made absolute (a relative path is read against the directory of the database holding the row), deletes the local row |
+| `adopted` | the registry lacks the id and the row's database file exists | copies the row in, `db_path` made absolute (a relative path is read against the directory of the database holding the row), deletes the local row |
 | `duplicate_removed` | the registry holds the id with the same database | deletes the local row |
-| `conflict` | the registry holds the id with another database | nothing; both paths and the task count in each are shown; settle it with `tlc project update` |
+| `stale` | the row's `db_path` file does not exist (`reason`: `db_path missing`) and the registry lacks the id or names another database that exists | never adopted; deletes the local row (dry run: "would be removed (stale)") |
+| `conflict` | the registry holds the id with another database | nothing; both paths and the task count in each are shown; settle it with `tlc project update`; also when both files are missing, which is not guessed |
 
 Each task database is written in one step with the registry: both transactions open before
 either commits, and a failure rolls both back. The registry commits first, so an interruption
