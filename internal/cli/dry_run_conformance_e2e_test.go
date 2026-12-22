@@ -282,11 +282,14 @@ var dryRunExemptions = map[string]string{
 	"auth logout": "mutates credential storage for an external provider, not the task store",
 
 	// --- scaffolds a project / writes outside the store ---
-	"init":           "scaffolds a project tree and config; effect is on the filesystem, not the store snapshot; covered by init_dry_run_test.go",
-	"project init":   "same scaffolding path as init, one directory deeper; covered by init_dry_run_test.go",
-	"project prune":  "operates on the global project registry rather than the project store the snapshot covers",
-	"project import": "requires an export file fixture and rewrites the registry; not store-shaped",
-	"project export": "writes an export file, not the store; nothing in the snapshot can move",
+	"init":             "scaffolds a project tree and config; effect is on the filesystem, not the store snapshot; covered by init_dry_run_test.go",
+	"project init":     "same scaffolding path as init, one directory deeper; covered by init_dry_run_test.go",
+	"project prune":    "operates on the global project registry rather than the project store the snapshot covers",
+	"project register": "writes a registry row, not the store snapshot; covered by TestProjectRegister_DryRunWritesNothing",
+	"project update":   "rewrites a registry row, not the store snapshot; covered by TestProjectUpdate_DryRunWritesNothing",
+	"project rm":       "deletes a registry row, not the store snapshot; covered by TestProjectRm",
+	"project import":   "requires an export file fixture and rewrites the registry; not store-shaped",
+	"project export":   "writes an export file, not the store; nothing in the snapshot can move",
 
 	// --- needs stdin, a binary, or an external artifact ---
 	"audit record":   "requires --stdin with a JSON payload and --tool; also annotated kit/side-effect: write, outside the ADR-0020 tier set",
