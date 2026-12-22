@@ -208,7 +208,11 @@ duplicate-id and `.gitignore` questions.
   own); else the `storage.db_path` of `--from-export` (relative, inside the project); else
   the project's own `<config dir>/db.sqlite`. `--global` with `--db-path` is a usage error
   (exit 2). A relative path is made absolute against the directory init ran in for the row.
-  Init creates the database file when it does not exist yet.
+  Init creates the database file when it does not exist yet and fails, writing no config,
+  when it cannot. An export-supplied path may not contain URI syntax (`?`, `#`, `%`,
+  `file:`) or control characters, and may not reach outside the project through a symbolic
+  link. `<config dir>/.gitignore` lists `tasks/`, `*.sqlite`, `*.sqlite-wal`, `*.sqlite-shm`
+  and `.dbs/`.
 - **`space_uri`** (`inferSpaceURI`) — space-inference logic:
   1. Resolve `$HOME/.w/` (symlinks expanded).
   2. Compute `filepath.Rel($HOME/.w/, cwd)`.
