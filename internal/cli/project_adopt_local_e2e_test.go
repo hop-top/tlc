@@ -201,7 +201,11 @@ func TestAdoptLocal_JSONShape(t *testing.T) {
 			t.Errorf("report lacks %q: %v", k, raw)
 		}
 	}
-	row := raw["rows"].([]any)[0].(map[string]any)
+	rows, _ := raw["rows"].([]any)
+	if len(rows) == 0 {
+		t.Fatal("report has no rows")
+	}
+	row := rows[0].(map[string]any)
 	for _, k := range []string{"project_id", "status", "local_db", "db_path", "evidence", "applied"} {
 		if _, ok := row[k]; !ok {
 			t.Errorf("row lacks %q: %v", k, row)
@@ -266,6 +270,22 @@ func TestAdoptLocal_FailureRollsBackBothDatabases(t *testing.T) {
 	for _, id := range []string{"org/adopt", "org/rel"} {
 		if f.rowIn(t, f.globalDB, id) != nil {
 			t.Errorf("registry kept %s despite the rollback", id)
+		}
+	}
+}
+
+func TestAdoptLocal_ProjectIDsLimitTheRun(t *testing.T) {
+	f := newAdoptFixture(t)
+	rep := f.adoptJSON(t, "--yes", "org/adopt")
+	if len(rep.Rows) != 1 || rep.Rows[0].ProjectID != "org/adopt" {
+		t.Fatalf("rows = %+v, want only org/adopt", rep.Rows)
+	}
+	if f.rowIn(t, f.globalDB, "org/adopt") == nil || f.localHas(t, "org/adopt") {
+		t.Error("org/adopt not adopted")
+	}
+	for _, id := range []string{"org/rel", "org/target", "org/conflict"} {
+		if !f.localHas(t, id) {
+			t.Errorf("unnamed row %s was touched", id)
 		}
 	}
 }
