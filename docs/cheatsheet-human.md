@@ -22,6 +22,19 @@ tlc -c /path/to/.tlc/config.yaml task list   # target another project
 tlc project list                             # list registered projects
 ```
 
+### Fix the project registry
+
+A row whose `db_path` names a database without that project's tasks breaks
+cross-project refs ("task not found in project").
+
+```bash
+tlc project repair                           # report mismatched rows with task counts per database
+tlc project repair --yes                     # re-point mismatches; split rows are never touched
+tlc project update org/repo --db-path /abs/db.sqlite   # re-point one row by hand
+tlc project register org/repo --db-path /abs/db.sqlite # add a row
+tlc project rm org/repo --yes                # delete a row (not its database)
+```
+
 ### Move a project between databases
 
 ```bash

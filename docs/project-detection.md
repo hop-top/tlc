@@ -192,17 +192,21 @@ duplicate-id and `.gitignore` questions.
 2. Open global storage backend
 3. Look up `finalProjectID` via `s.LookupProject()`
 4. **Existing project found** -- reconnect: call
-   `s.UpdateProjectPath()` to update `db_path` to the current clone's
-   local DB path. Logs `"Reconnected to existing project"` with
+   `s.UpdateProjectPath()` to update `db_path` to the resolved database
+   (see Inferred Fields). Logs `"Reconnected to existing project"` with
    original `registered_at` date.
 5. **No existing project** -- register: call `s.RegisterProject()`
-   with inferred `space_uri`, `label`, and local `db_path`. Logs
+   with inferred `space_uri`, `label`, and the resolved `db_path`. Logs
    `"Registered new project"`.
 
 ### Inferred Fields
 
-- **`db_path`** (`localProjectDBPath`) — `<cwd>/<LocalConfigDir(mode)>/db.sqlite`; mode
-  is `hop` or `standalone` (see Entry Point Detection above).
+- **`db_path`** (`resolvedInitDBPath`) — the database the project's config resolves to
+  after init: `--db-path` when given, else `storage.db_path` from the environment or the
+  user, system or parent configs (not the project config `init --force` replaces), else
+  the global `<data dir>/db.sqlite`. A relative path is made absolute against the directory
+  init ran in. Init never creates this database, and records no `.tlc/db.sqlite` the config
+  does not point at.
 - **`space_uri`** (`inferSpaceURI`) — space-inference logic:
   1. Resolve `$HOME/.w/` (symlinks expanded).
   2. Compute `filepath.Rel($HOME/.w/, cwd)`.
@@ -311,3 +315,48 @@ If auto mode doesn't create a config file:
 1. Check write permissions in current directory
 2. Verify TLC has access to create `.tlc` directory
 3. Check logs for error messages: `tlc task list --verbose`
+
+## Registry Maintenance
+
+Rows in the `projects` table are managed with `tlc project` subcommands; none of them
+touches a project's tasks or database file.
+
+```bash
+tlc project register org/repo --db-path /abs/db.sqlite [--space-uri URI] [--label L]
+tlc project update org/repo --db-path /abs/db.sqlite     # re-point; unset flags keep stored values
+tlc project rm org/repo --yes                            # delete the row only
+tlc project repair                                       # report rows pointing at the wrong database
+tlc project repair --yes                                 # re-point the mismatched rows
+```
+
+All accept `--dry-run` and `--format json|yaml`. Exit codes: 3 for an unregistered project,
+4 when `register` finds the id already registered.
+
+`project repair` checks, for every row (or only the projects named as arguments), whether the
+row's `db_path` holds tasks for that `project_id`. When it does not, it looks in the registry
+database and in every other database a row names. Each row gets a verdict, with the task count
+per database as evidence:
+
+| Verdict | Meaning | `--yes` |
+|---------|---------|---------|
+| `ok` | the row's database holds the tasks | nothing |
+| `mismatch` | the tasks live in exactly one other database | re-points the row there |
+| `split` | the tasks live in more than one database | nothing; merge them first |
+| `missing` | the row's database file does not exist | nothing; see `project prune` |
+| `empty` | no known database holds tasks for the project | nothing |
+| `unreadable` | the row's database cannot be read | nothing |
+
+Databases are opened read-only and never created. Without `--yes`, or with `--dry-run`,
+repair only reports. A cross-project reference that fails with "task not found in project"
+for a project whose tasks exist usually means a `mismatch` row.
+
+### Cross-project references and stale rows
+
+A reference to another project's task (`tlc://<project>/<task>`, `<project>/T-NNNN`) is looked
+up in the database the project's registry row names. When that database does not hold the task,
+the resolver reads the project's own config (`storage.db_path` at the project root the row's
+path implies) and tries that database next; a hit is returned with a warning that the row is
+stale. A row that is correct never causes a config read. When neither database holds the task,
+the error lists every database checked and, if the row's database has no tasks for the project
+or does not exist, points at `tlc project repair`. The registry database is never searched on
+another project's behalf, and a missing database is reported, not created.

@@ -15,6 +15,10 @@ tlc init --dry-run                       # preview only; writes nothing (--forma
 
 # Target another project per-call
 tlc -c /path/to/.tlc/config.yaml task list
+
+# Registry rows pointing at the wrong database ("task not found in project" on cross-project refs)
+tlc project repair --format json         # verdict + task counts per database; report only
+tlc project repair --yes                 # re-point mismatched rows; split rows are never touched
 ```
 
 ---
