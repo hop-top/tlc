@@ -232,7 +232,7 @@ var ProjectRepairCmd = &cobra.Command{
 			report.Summary[v.Status]++
 		}
 		if format == formatJSON || format == formatYAML {
-			return output.Render(cmd.OutOrStdout(), format, report) //nolint:wrapcheck // kit typed errors surface verbatim
+			return output.Render(cmd.OutOrStdout(), format, report)
 		}
 		renderRepairReport(cmd, report, projectRepairAll)
 		return nil

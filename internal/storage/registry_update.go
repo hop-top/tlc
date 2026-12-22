@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 )
 
@@ -27,21 +26,16 @@ var ErrProjectNotRegistered = errors.New("project not registered")
 // ErrProjectNotRegistered.
 func (s *SQLiteStorage) UpdateProject(ctx context.Context, projectID string, u ProjectUpdate) error {
 	return s.withWriteTransaction(ctx, func(tx *sql.Tx) error {
-		sets := []string{"last_seen_at = ?"}
-		args := []any{time.Now().UTC().Format(time.RFC3339)}
-		add := func(col string, v *string) {
-			if v != nil {
-				sets = append(sets, col+" = ?")
-				args = append(args, *v)
-			}
-		}
-		add("db_path", u.DBPath)
-		add("space_uri", u.SpaceURI)
-		add("label", u.Label)
-		add("status", u.Status)
-		args = append(args, projectID)
-		res, err := tx.ExecContext(ctx,
-			"UPDATE projects SET "+strings.Join(sets, ", ")+" WHERE project_id = ?", args...)
+		// A nil field binds NULL, so COALESCE keeps the stored value.
+		res, err := tx.ExecContext(ctx, `UPDATE projects SET
+			last_seen_at = ?,
+			db_path = COALESCE(?, db_path),
+			space_uri = COALESCE(?, space_uri),
+			label = COALESCE(?, label),
+			status = COALESCE(?, status)
+			WHERE project_id = ?`,
+			time.Now().UTC().Format(time.RFC3339),
+			u.DBPath, u.SpaceURI, u.Label, u.Status, projectID)
 		if err != nil {
 			return fmt.Errorf("failed to update project: %w", err)
 		}

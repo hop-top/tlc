@@ -17,6 +17,9 @@ import (
 // <root>/.tlc/db.sqlite (rowDB) while its config says storage.db_path is
 // cfgDB, the shape of a project whose tasks
 // live in another database.
+// fixtureProjectID is the project every fixture registers.
+const fixtureProjectID = "org/proj"
+
 type projectFixture struct {
 	registry *storage.SQLiteStorage
 	root     string
@@ -24,8 +27,9 @@ type projectFixture struct {
 	cfgDB    string
 }
 
-func newProjectFixture(t *testing.T, projectID string, cfgDBInConfig bool) projectFixture {
+func newProjectFixture(t *testing.T, cfgDBInConfig bool) projectFixture {
 	t.Helper()
+	const projectID = fixtureProjectID
 	root := t.TempDir()
 	rowDB := filepath.Join(root, ".tlc", "db.sqlite")
 	cfgDB := filepath.Join(root, "elsewhere", "tasks.sqlite")
@@ -61,7 +65,7 @@ func resolverWithWarnings(f projectFixture) (*Resolver, *[]string) {
 
 // Config names DB-A (holds the task); the row names empty DB-B.
 func TestResolveTask_StaleRowFallsBackToConfiguredDB(t *testing.T) {
-	f := newProjectFixture(t, "org/proj", true)
+	f := newProjectFixture(t, true)
 	seedTaskIn(t, f.rowDB, "org/other", "task_other") // row DB exists, no tasks for org/proj
 	seedTaskIn(t, f.cfgDB, "org/proj", "task_a")
 
@@ -76,7 +80,7 @@ func TestResolveTask_StaleRowFallsBackToConfiguredDB(t *testing.T) {
 }
 
 func TestResolveTask_NeitherDBHoldsTaskListsBoth(t *testing.T) {
-	f := newProjectFixture(t, "org/proj", true)
+	f := newProjectFixture(t, true)
 	seedTaskIn(t, f.rowDB, "org/other", "task_other")
 	seedTaskIn(t, f.cfgDB, "org/third", "task_third")
 
@@ -93,7 +97,7 @@ func TestResolveTask_NeitherDBHoldsTaskListsBoth(t *testing.T) {
 }
 
 func TestResolveTask_CorrectRowIgnoresConfig(t *testing.T) {
-	f := newProjectFixture(t, "org/proj", true)
+	f := newProjectFixture(t, true)
 	seedTaskIn(t, f.rowDB, "org/proj", "task_row")
 	seedTaskIn(t, f.cfgDB, "org/proj", "task_cfg")
 
@@ -106,7 +110,7 @@ func TestResolveTask_CorrectRowIgnoresConfig(t *testing.T) {
 }
 
 func TestResolveTask_MissingRowDBIsNotCreated(t *testing.T) {
-	f := newProjectFixture(t, "org/proj", false)
+	f := newProjectFixture(t, false)
 	r, _ := resolverWithWarnings(f)
 	_, err := r.ResolveTask(context.Background(), "tlc://org/proj/task_x")
 	require.Error(t, err)
@@ -117,7 +121,7 @@ func TestResolveTask_MissingRowDBIsNotCreated(t *testing.T) {
 }
 
 func TestResolveTask_NoFallbackToRegistryForOtherProject(t *testing.T) {
-	f := newProjectFixture(t, "org/proj", false)
+	f := newProjectFixture(t, false)
 	seedTaskIn(t, f.rowDB, "org/other", "task_other")
 	// The registry (global) database holds a same-named project's task.
 	pid := "org/proj"
