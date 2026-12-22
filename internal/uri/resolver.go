@@ -25,6 +25,10 @@ type Resolver struct {
 	// handles are owned by the cache; callers MUST invoke
 	// ProjectDBCache.Close before the command exits.
 	DBCache *ProjectDBCache
+
+	// Warn receives non-fatal findings, such as a registry row that
+	// names a database without the project's tasks. Nil logs them.
+	Warn func(msg string)
 }
 
 // NewResolver creates a new URI resolver.
@@ -107,50 +111,7 @@ func (r *Resolver) ResolveTask(ctx context.Context, input string) (*ResolvedTask
 		return nil, err
 	}
 
-	// Open project database via cache when present so multiple lookups
-	// in the same command share a single handle.
-	var projStorage *storage.SQLiteStorage
-	cached := r.DBCache != nil
-	if cached {
-		projStorage, err = r.DBCache.Open(regProj.DBPath)
-	} else {
-		projStorage, err = storage.NewSQLiteStorage(regProj.DBPath)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("failed to open project database %q: %w", regProj.DBPath, err)
-	}
-
-	// Look up the task in the resolved project's DB scoped to the
-	// canonical project_id (so a label/prefix-matched project still
-	// hits the right rows).
-	task, err := projStorage.GetTaskInProject(ctx, taskID, regProj.ProjectID)
-	if err != nil {
-		if !cached {
-			_ = projStorage.Close()
-		}
-		return nil, err
-	}
-	if task == nil {
-		// Fall back to an unscoped lookup so DBs that pre-date
-		// project_id stamping (project_id='' in old rows) still
-		// resolve. GetTask without a current-project context returns
-		// the global bucket entry first.
-		task, err = projStorage.GetTaskInProject(ctx, taskID, "")
-		if err != nil {
-			if !cached {
-				_ = projStorage.Close()
-			}
-			return nil, err
-		}
-	}
-	if task == nil {
-		if !cached {
-			_ = projStorage.Close()
-		}
-		return nil, &ErrTaskNotFound{ID: taskID, ProjectID: regProj.ProjectID}
-	}
-
-	return &ResolvedTask{Task: task, Storage: projStorage}, nil
+	return r.resolveInProject(ctx, regProj, taskID)
 }
 
 // ResolvedTrack represents a track and the storage it was found in.
