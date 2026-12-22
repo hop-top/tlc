@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"hop.top/tlc/internal/storage"
 )
 
 func initConfigPath(f initDryRunFixture) string {
@@ -302,7 +304,7 @@ func TestInit_FromExportSymlinkedDBPathIsRefused(t *testing.T) {
 	}
 }
 
-func TestInit_DatabaseCreateFailureFailsInit(t *testing.T) {
+func TestInit_DatabaseCreateFailureLeavesNothingBehind(t *testing.T) {
 	f := newInitDryRunFixture(t)
 	blocker := filepath.Join(f.home, "blocker")
 	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
@@ -312,7 +314,42 @@ func TestInit_DatabaseCreateFailureFailsInit(t *testing.T) {
 	if code == 0 {
 		t.Fatalf("init succeeded although the database cannot be created:\n%s", out)
 	}
-	if _, err := os.Stat(initConfigPath(f)); !os.IsNotExist(err) {
-		t.Errorf("config written although init failed (stat err: %v)", err)
+	if _, err := os.Stat(filepath.Join(f.proj, ".tlc")); !os.IsNotExist(err) {
+		t.Errorf("config dir left behind (stat err: %v)", err)
+	}
+	if fileExists(f.dbPath) {
+		s, err := storage.NewSQLiteStorage(f.dbPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows, err := s.ListAllProjects(t.Context())
+		_ = s.Close()
+		if err != nil || len(rows) != 0 {
+			t.Errorf("registry rows left behind: %v (err %v)", rows, err)
+		}
+	}
+	// A retry without --force succeeds.
+	mustInit(t, f)
+}
+
+// What a failed init must not remove: a config dir that was already there.
+func TestInit_DatabaseCreateFailureKeepsExistingConfigDir(t *testing.T) {
+	f := newInitDryRunFixture(t)
+	marker := filepath.Join(f.proj, ".tlc", "keep.txt")
+	if err := os.MkdirAll(filepath.Dir(marker), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(marker, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	blocker := filepath.Join(f.home, "blocker")
+	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, code := f.run(t, "init", "--force", "--db-path", filepath.Join(blocker, "db.sqlite")); code == 0 {
+		t.Fatal("init succeeded although the database cannot be created")
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Errorf("pre-existing config dir content removed: %v", err)
 	}
 }

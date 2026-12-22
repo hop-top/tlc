@@ -231,10 +231,6 @@ func runInit(cmd *cobra.Command, storageBackend *string, dbPath *string, force *
 		}))
 	}
 
-	if err := os.MkdirAll(configDir, 0o750); err != nil {
-		return fmt.Errorf("failed to create %s directory: %w", configDirName, err)
-	}
-
 	config := make(map[string]interface{})
 	config["version"] = 0.1
 
@@ -247,10 +243,10 @@ func runInit(cmd *cobra.Command, storageBackend *string, dbPath *string, force *
 	detectedID := seed.projectID(core.DetectProjectID())
 	finalProjectID := detectedID
 
-	s, err := getStorageRaw()
-	if err == nil {
+	ctx := context.Background()
+	s, storErr := getStorageRaw()
+	if storErr == nil {
 		defer func() { _ = s.Close() }()
-		ctx := context.Background()
 
 		existingTasks, err := s.ListTasks(ctx, core.Query{
 			Filters: []core.FieldFilter{{Field: "project_id", Value: detectedID}},
@@ -292,17 +288,6 @@ func runInit(cmd *cobra.Command, storageBackend *string, dbPath *string, force *
 				}
 			}
 		}
-
-		// Register or reconnect the project in the global projects table.
-		projDBPath := resolvedInitDBPath(cwd, chosenDB)
-		spaceURI := inferSpaceURI()
-		label := inferLabel(finalProjectID)
-
-		if reg, regErr := s.Registry(); regErr != nil {
-			log.Warn("Failed to open project registry", "error", regErr)
-		} else {
-			registerInitProject(ctx, reg, finalProjectID, projDBPath, spaceURI, label)
-		}
 	}
 
 	projectCfg["id"] = finalProjectID
@@ -343,12 +328,44 @@ func runInit(cmd *cobra.Command, storageBackend *string, dbPath *string, force *
 		return fmt.Errorf("failed to marshal config: %w", err)
 	}
 
-	if err := createProjectDB(cwd, finalCfg); err != nil {
+	// Create the database first, register second and write the config
+	// last, so a failure leaves nothing behind that a retry trips over.
+	// Only what this run created is removed on failure.
+	dirExisted := fileExists(configDir)
+	createdDB, err := createProjectDB(cwd, finalCfg)
+	if err != nil {
+		removeCreatedDB(createdDB)
 		return err
+	}
+	undo := func() {
+		removeCreatedDB(createdDB)
+		if !dirExisted {
+			_ = os.RemoveAll(configDir)
+		}
+	}
+
+	// Register or reconnect the project in the global projects table, now
+	// that its database exists.
+	if storErr == nil {
+		projDBPath := resolvedInitDBPath(cwd, chosenDB)
+		spaceURI := inferSpaceURI()
+		label := inferLabel(finalProjectID)
+
+		if reg, regErr := s.Registry(); regErr != nil {
+			log.Warn("Failed to open project registry", "error", regErr)
+		} else {
+			registerInitProject(ctx, reg, finalProjectID, projDBPath, spaceURI, label)
+		}
+	}
+
+	if err := os.MkdirAll(configDir, 0o750); err != nil {
+		undo()
+		return fmt.Errorf("failed to create %s directory: %w", configDirName, err)
 	}
 
 	configFilePath := filepath.Join(configDir, "config.yaml")
 	if err := os.WriteFile(configFilePath, data, 0o600); err != nil {
+		undo()
 		return fmt.Errorf("failed to write config.yaml: %w", err)
 	}
 
@@ -557,29 +574,40 @@ func chooseInitDBPath(seed *initSeed, configDir, flagPath string, global bool) s
 // createProjectDB creates the database the final config points at when
 // it is a sqlite file that does not exist yet, so the project is usable
 // at once. An existing file is left alone.
-func createProjectDB(cwd string, cfg map[string]interface{}) error {
+func createProjectDB(cwd string, cfg map[string]interface{}) (created string, err error) {
 	if b, ok := configLookup(cfg, "storage", "backend"); ok && b != backendSQLite {
-		return nil
+		return "", nil
 	}
 	chosen, ok := configLookup(cfg, "storage", "db_path")
 	if !ok {
-		return nil
+		return "", nil
 	}
 	str, _ := chosen.(string) //nolint:errcheck // written by init as a string
 	if str == "" {
-		return nil
+		return "", nil
 	}
 	p := resolvedInitDBPath(cwd, str)
 	if fileExists(p) {
-		return nil
+		return "", nil
 	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
-		return fmt.Errorf("failed to create database directory for %s: %w", p, err)
+		return "", fmt.Errorf("failed to create database directory for %s: %w", p, err)
 	}
 	db, err := storage.NewSQLiteStorage(p)
 	if err != nil {
-		return fmt.Errorf("failed to create project database %s: %w", p, err)
+		return p, fmt.Errorf("failed to create project database %s: %w", p, err)
 	}
 	_ = db.Close()
-	return nil
+	return p, nil
+}
+
+// removeCreatedDB removes a database file this run created, with its WAL
+// sidecars. An empty path (nothing was created) is a no-op.
+func removeCreatedDB(p string) {
+	if p == "" {
+		return
+	}
+	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+		_ = os.Remove(p + suffix)
+	}
 }
