@@ -375,7 +375,7 @@ tlc task complete T-0046 --no-verify
 | `policy "delete-requires-note" denied: ...` (exit 4) | `tlc task delete` without `--note` | add `--note "<reason>"`; see [policies.md](policies.md) |
 | `task delete requires confirmation` | missing --yes | add `--yes` |
 | `task T-XXXX not found` | wrong ID or project | `tlc task list` to verify |
-| `project not found in registry` | not initialised | `tlc init` in project root |
+| `project ... is not in the global registry` | project not registered | `tlc project list`; `tlc project register <id> --db-path <db>` |
 | done/cancelled immutable | terminal state | use `--force` or `reopen` first |
 | `cannot delete track with linked tasks` | tasks reference this track | unlink first: `tlc task update <id> --track -` |
 | `track type "X" invalid` | wrong --type value | use: feature, bug, refactor |
