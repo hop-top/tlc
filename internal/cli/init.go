@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"gopkg.in/yaml.v3"
+	"hop.top/kit/go/console/output"
 	"hop.top/tlc/internal/config"
 	"hop.top/tlc/internal/core"
 	"hop.top/tlc/internal/storage"
@@ -72,6 +73,7 @@ func shouldTrackTLC(cmd *cobra.Command) (bool, error) {
 var (
 	storageBackend      string
 	dbPath              string
+	initGlobal          bool
 	force               bool
 	fallbackMode        string
 	duplicateIDStrategy string
@@ -161,6 +163,11 @@ func ensureGitignoreEntry(dir, entry string, addEntry bool) {
 func runInit(cmd *cobra.Command, storageBackend *string, dbPath *string, force *bool, fallbackMode *string, duplicateIDStrategy *string) error {
 	mode := config.DetectMode()
 
+	if *dbPath != "" && initGlobal {
+		return output.UsageError("init: --global and --db-path are mutually exclusive: " +
+			"--global selects the global database, --db-path names another one")
+	}
+
 	seed, err := loadInitSeed(cmd)
 	if err != nil {
 		return err
@@ -202,11 +209,16 @@ func runInit(cmd *cobra.Command, storageBackend *string, dbPath *string, force *
 		}
 	}
 
+	// The database the project's tasks will live in: --db-path, else the
+	// global database under --global, else the export's path, else the
+	// project's own database inside its config dir.
+	chosenDB := chooseInitDBPath(seed, configDir, *dbPath, initGlobal)
+
 	if dryRunSkipsWrite(cmd) {
 		return previewInit(cmd, seed.preview(cmd, initPreviewInput{
 			cwd: cwd, configDir: configDir, configDirName: configDirName,
 			mode: mode, force: *force, storageBackend: *storageBackend,
-			dbPath: *dbPath, fallbackMode: *fallbackMode,
+			dbPath: chosenDB, fallbackMode: *fallbackMode,
 			duplicateIDStrategy: *duplicateIDStrategy,
 		}))
 	}
@@ -274,7 +286,7 @@ func runInit(cmd *cobra.Command, storageBackend *string, dbPath *string, force *
 		}
 
 		// Register or reconnect the project in the global projects table.
-		projDBPath := resolvedInitDBPath(cwd, *dbPath, filepath.Join(configDir, "config.yaml"))
+		projDBPath := resolvedInitDBPath(cwd, chosenDB)
 		spaceURI := inferSpaceURI()
 		label := inferLabel(finalProjectID)
 
@@ -302,9 +314,7 @@ func runInit(cmd *cobra.Command, storageBackend *string, dbPath *string, force *
 
 	storageCfg := make(map[string]interface{})
 	storageCfg["backend"] = *storageBackend
-	if *dbPath != "" {
-		storageCfg["db_path"] = *dbPath
-	}
+	storageCfg["db_path"] = chosenDB
 	config["storage"] = storageCfg
 
 	gitCfg := make(map[string]interface{})
@@ -319,7 +329,8 @@ func runInit(cmd *cobra.Command, storageBackend *string, dbPath *string, force *
 		gitCfg["track"] = true
 	}
 
-	data, err := yaml.Marshal(seed.apply(cmd, config))
+	finalCfg := seed.apply(cmd, config)
+	data, err := yaml.Marshal(finalCfg)
 	if err != nil {
 		return fmt.Errorf("failed to marshal config: %w", err)
 	}
@@ -354,6 +365,8 @@ func runInit(cmd *cobra.Command, storageBackend *string, dbPath *string, force *
 			_ = igf.Close()
 		}
 	}
+
+	createProjectDB(cwd, finalCfg)
 
 	log.Info("Initialized TLC", "directory", filepath.Base(os.Getenv("PWD")), "project_id", finalProjectID, "mode", mode)
 	return nil
@@ -456,7 +469,8 @@ func isAutoCreatedConfig(configDir string) bool {
 
 func addInitFlags(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&storageBackend, "storage", "sqlite", "Storage backend: local, sqlite")
-	cmd.Flags().StringVar(&dbPath, "db-path", "", "Database file path (default: global)")
+	cmd.Flags().StringVar(&dbPath, "db-path", "", "Database file path (default: <config dir>/db.sqlite)")
+	cmd.Flags().BoolVarP(&initGlobal, "global", "g", false, "Use the global database instead of the project's own (cannot be combined with --db-path)")
 	cmd.Flags().BoolVar(&force, "force", false, "Overwrite existing config")
 	cmd.Flags().Bool("track", false, "Add .tlc/ to .gitignore")
 	cmd.Flags().Bool("no-track", false, "Do not add .tlc/ to .gitignore")
@@ -519,4 +533,54 @@ func registerInitProject(ctx context.Context, reg *storage.SQLiteStorage, projec
 		return
 	}
 	log.Info("Registered new project", "project_id", projectID)
+}
+
+// chooseInitDBPath returns the storage.db_path init records. Precedence:
+// --db-path, --global (the global database, the one the project registry
+// lives in), the export's path, then the project's own database in its
+// config dir.
+func chooseInitDBPath(seed *initSeed, configDir, flagPath string, global bool) string {
+	switch {
+	case flagPath != "":
+		return flagPath
+	case global:
+		return registryDBPath()
+	}
+	if seed != nil {
+		if v, ok := seed.values[[2]string{"storage", "db_path"}].(string); ok {
+			return v
+		}
+	}
+	return filepath.Join(configDir, "db.sqlite")
+}
+
+// createProjectDB creates the database the final config points at when
+// it is a sqlite file that does not exist yet, so the project is usable
+// at once. An existing file is left alone.
+func createProjectDB(cwd string, cfg map[string]interface{}) {
+	if b, ok := configLookup(cfg, "storage", "backend"); ok && b != backendSQLite {
+		return
+	}
+	chosen, ok := configLookup(cfg, "storage", "db_path")
+	if !ok {
+		return
+	}
+	str, _ := chosen.(string) //nolint:errcheck // written by init as a string
+	if str == "" {
+		return
+	}
+	p := resolvedInitDBPath(cwd, str)
+	if fileExists(p) {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+		log.Warn("Failed to create database directory", "error", err)
+		return
+	}
+	db, err := storage.NewSQLiteStorage(p)
+	if err != nil {
+		log.Warn("Failed to create project database", "path", p, "error", err)
+		return
+	}
+	_ = db.Close()
 }

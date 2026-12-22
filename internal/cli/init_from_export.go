@@ -21,7 +21,7 @@ func addInitFromExportFlag(cmd *cobra.Command) {
 		"project.fallback_mode, project.duplicate_id_strategy, storage.backend, storage.db_path, "+
 		"output.format, output.color and git.track are taken from it; every other key is listed as "+
 		"not applied. Explicit flags win over the file, the file over defaults. storage.db_path "+
-		"is used only when relative and inside the project; otherwise pass --db-path")
+		"is used only when relative and inside the project; otherwise the project keeps its own database, or pass --db-path or --global")
 }
 
 // seedKey is one config key init takes from an export file.
@@ -146,11 +146,11 @@ func loadInitSeed(cmd *cobra.Command) (*initSeed, error) {
 		}
 		if err := k.valid(v); err != nil {
 			if k.key == "db_path" {
-				if cmd.Flags().Changed("db-path") {
+				if cmd.Flags().Changed("db-path") || cmd.Flags().Changed("global") {
 					continue // the flag decides; the file's value is not used
 				}
 				return nil, output.UsageError(fmt.Sprintf(
-					"init: --from-export: storage.db_path %s; pass --db-path to say where the database lives", err))
+					"init: --from-export: storage.db_path %s; pass --db-path or --global to say where the database lives", err))
 			}
 			return nil, output.UsageError(fmt.Sprintf("init: --from-export: %s: %v", k.path(), err))
 		}
@@ -193,6 +193,7 @@ func (s *initSeed) projectID(fallback string) string {
 var initFlagKeys = map[string][2]string{
 	"storage":               {"storage", "backend"},
 	"db-path":               {"storage", "db_path"},
+	"global":                {"storage", "db_path"},
 	"fallback-mode":         {"project", "fallback_mode"},
 	"duplicate-id-strategy": {"project", "duplicate_id_strategy"},
 }

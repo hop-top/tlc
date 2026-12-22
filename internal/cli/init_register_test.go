@@ -159,9 +159,8 @@ func TestInitCmd_ReconnectsExistingProject(t *testing.T) {
 	if proj.DBPath == oldPath {
 		t.Errorf("db_path was not updated, still %q", oldPath)
 	}
-	// The init command uses the configured db filename (from viper storage.db_path).
-	dbName := filepath.Base(viper.GetString("storage.db_path"))
-	if !strings.Contains(proj.DBPath, dbName) {
-		t.Errorf("expected db_path to contain %q, got %q", dbName, proj.DBPath)
+	// A plain init keeps the project's tasks in its own database.
+	if want := filepath.Join(".tlc", "db.sqlite"); !strings.HasSuffix(proj.DBPath, want) {
+		t.Errorf("expected db_path to end with %q, got %q", want, proj.DBPath)
 	}
 }

@@ -417,12 +417,11 @@ func storageLine(t *testing.T, out string) string {
 }
 
 // A config that sets storage.db_path and is overwritten by `init --force`
-// without --db-path leaves the project on the database a config with no
-// storage.db_path resolves to. The Storage line must name that database,
-// say the old setting is dropped, and label only the real global default
-// as such. No database is pinned through the environment here: the pin
-// would hide the very resolution under test.
-func TestInitDryRun_ForceDroppedDBPath(t *testing.T) {
+// without --db-path moves the project to its own database. The Storage
+// line must name that database and say the old setting is replaced. No
+// database is pinned through the environment here: the pin would hide
+// the very resolution under test.
+func TestInitDryRun_ForceReplacedDBPath(t *testing.T) {
 	t.Parallel()
 	f := newInitDryRunFixture(t)
 	env := make([]string, 0, len(f.env))
@@ -432,9 +431,9 @@ func TestInitDryRun_ForceDroppedDBPath(t *testing.T) {
 		}
 	}
 	f.env = env
-	globalDB := filepath.Join(f.home, ".local", "share", "tlc", "db.sqlite")
+	localDB := localDB(t, f)
 
-	if out, code := f.run(t, "init", "--db-path", ".tlc/db.sqlite"); code != 0 {
+	if out, code := f.run(t, "init", "--db-path", "other/old.sqlite"); code != 0 {
 		t.Fatalf("setup init exit %d:\n%s", code, out)
 	}
 	cfgPath := filepath.Join(f.proj, ".tlc", "config.yaml")
@@ -445,49 +444,39 @@ func TestInitDryRun_ForceDroppedDBPath(t *testing.T) {
 		t.Fatalf("exit %d:\n%s", code, out)
 	}
 	line := storageLine(t, out)
-	if !strings.Contains(line, globalDB) || !strings.Contains(line, "(global default)") {
-		t.Errorf("Storage line should name the global default %s:\n%s", globalDB, line)
+	if !strings.Contains(line, localDB) {
+		t.Errorf("Storage line should name the project's database %s:\n%s", localDB, line)
 	}
-	if !strings.Contains(line, `storage.db_path ".tlc/db.sqlite"`) || !strings.Contains(line, "dropped") {
-		t.Errorf("Storage line should say the old storage.db_path is dropped:\n%s", line)
+	if !strings.Contains(line, `storage.db_path "other/old.sqlite"`) || !strings.Contains(line, "replaces") {
+		t.Errorf("Storage line should say the old storage.db_path is replaced:\n%s", line)
 	}
 	assertTreeUnchanged(t, before, treeSnapshot(t, f.home))
 
 	// Structured form carries the same information.
 	jout := f.runStdout(t, "init", "--force", "--dry-run", "--format", "json")
-	if !strings.Contains(jout, globalDB) || !strings.Contains(jout, "dropped") {
-		t.Errorf("plan detail lacks the database or the dropped setting:\n%s", jout)
+	if !strings.Contains(jout, localDB) || !strings.Contains(jout, "replaces") {
+		t.Errorf("plan detail lacks the database or the replaced setting:\n%s", jout)
 	}
 
 	// The real run does what the preview said.
 	if rout, rcode := f.run(t, "init", "--force"); rcode != 0 {
 		t.Fatalf("real init --force exit %d:\n%s", rcode, rout)
 	}
-	raw, err := os.ReadFile(cfgPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var cfg struct {
-		Storage map[string]any `yaml:"storage"`
-	}
-	if err := yaml.Unmarshal(raw, &cfg); err != nil {
-		t.Fatal(err)
-	}
-	if v, ok := cfg.Storage["db_path"]; ok {
-		t.Errorf("real run kept storage.db_path = %v; the preview said it is dropped", v)
+	if got := configStorageDBPath(t, cfgPath); got != localDB {
+		t.Errorf("real run wrote storage.db_path = %q; the preview said %q", got, localDB)
 	}
 	if tout, tcode := f.run(t, "task", "create", "probe"); tcode != 0 {
 		t.Fatalf("task create exit %d:\n%s", tcode, tout)
 	}
-	db, err := sql.Open("sqlite", globalDB)
+	db, err := sql.Open("sqlite", localDB)
 	if err != nil {
-		t.Fatalf("open previewed database %s: %v", globalDB, err)
+		t.Fatalf("open previewed database %s: %v", localDB, err)
 	}
 	defer func() { _ = db.Close() }()
 	var n int
 	if err := db.QueryRowContext(context.Background(),
 		"SELECT count(*) FROM tasks WHERE title = 'probe'").Scan(&n); err != nil || n != 1 {
 		t.Errorf("following command did not store its task in the previewed database %s (count %d, err %v)",
-			globalDB, n, err)
+			localDB, n, err)
 	}
 }

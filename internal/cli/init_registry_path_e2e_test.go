@@ -10,25 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/viper"
 	"hop.top/tlc/internal/storage"
 )
-
-func TestInit_RegistersResolvedDatabase(t *testing.T) {
-	t.Parallel()
-	f := newInitDryRunFixture(t)
-
-	if out, code := f.run(t, "init"); code != 0 {
-		t.Fatalf("init exit %d:\n%s", code, out)
-	}
-	id := readConfigProjectID(t, filepath.Join(f.proj, ".tlc", "config.yaml"))
-	if got := registeredDBPath(t, f.dbPath, id); got != f.dbPath {
-		t.Errorf("registered db_path = %q, want the resolved (global) database %q", got, f.dbPath)
-	}
-	if _, err := os.Stat(filepath.Join(f.proj, ".tlc", "db.sqlite")); !os.IsNotExist(err) {
-		t.Errorf("init created a local database although the config resolves elsewhere (stat err: %v)", err)
-	}
-}
 
 func TestInit_DBPathFlagIsRegisteredAbsolute(t *testing.T) {
 	t.Parallel()
@@ -57,8 +40,8 @@ func TestInit_ReconnectRepointsStaleRow(t *testing.T) {
 	cfgDir := filepath.Join(f.proj, ".tlc")
 	id := readConfigProjectID(t, filepath.Join(cfgDir, "config.yaml"))
 
-	// The row a pre-fix init left behind: the empty local path.
-	stale := filepath.Join(cfgDir, "db.sqlite")
+	// A row pointing somewhere else.
+	stale := filepath.Join(f.home, "elsewhere.sqlite")
 	s, err := storage.NewSQLiteStorage(f.dbPath)
 	if err != nil {
 		t.Fatal(err)
@@ -74,8 +57,8 @@ func TestInit_ReconnectRepointsStaleRow(t *testing.T) {
 	if out, code := f.run(t, "init"); code != 0 {
 		t.Fatalf("re-init exit %d:\n%s", code, out)
 	}
-	if got := registeredDBPath(t, f.dbPath, id); got != f.dbPath {
-		t.Errorf("reconnect left db_path = %q, want %q", got, f.dbPath)
+	if got := registeredDBPath(t, f.dbPath, id); got != localDB(t, f) {
+		t.Errorf("reconnect left db_path = %q, want %q", got, localDB(t, f))
 	}
 }
 
@@ -98,46 +81,31 @@ func TestInitDryRun_RegistryLineNamesResolvedDatabase(t *testing.T) {
 			line = l
 		}
 	}
-	if !strings.Contains(line, "reconnect") || strings.Contains(line, filepath.Join(f.proj, ".tlc", "db.sqlite")) {
-		t.Errorf("Registry line must not name the unused local database:\n%s", out)
-	}
-	if !strings.Contains(line, "db_path "+f.dbPath+" -> "+f.dbPath) {
-		t.Errorf("Registry line should show the row keeping the resolved database:\n%s", line)
+	want := localDB(t, f)
+	if !strings.Contains(line, "reconnect") || !strings.Contains(line, "db_path "+want+" -> "+want) {
+		t.Errorf("Registry line should show the row keeping the resolved local database %s:\n%s", want, line)
 	}
 }
 
 func TestResolvedInitDBPath(t *testing.T) {
-	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	cwd := "/work/proj"
+	if got := resolvedInitDBPath(cwd, "rel/x.sqlite"); got != "/work/proj/rel/x.sqlite" {
+		t.Errorf("relative: got %q", got)
+	}
+	if got := resolvedInitDBPath(cwd, "/abs/../abs/db.sqlite"); got != "/abs/db.sqlite" {
+		t.Errorf("absolute: got %q", got)
+	}
+}
 
-	t.Run("flag wins and is made absolute", func(t *testing.T) {
-		viper.Reset()
-		viper.Set("storage.db_path", "/global/db.sqlite")
-		if got := resolvedInitDBPath(cwd, "rel/x.sqlite", cfg); got != "/work/proj/rel/x.sqlite" {
-			t.Errorf("got %q", got)
-		}
-	})
-	t.Run("no flag: what storage.db_path resolves to", func(t *testing.T) {
-		viper.Reset()
-		viper.Set("storage.db_path", "/global/db.sqlite")
-		if got := resolvedInitDBPath(cwd, "", cfg); got != "/global/db.sqlite" {
-			t.Errorf("got %q", got)
-		}
-	})
-	t.Run("value from the config being replaced is not carried over", func(t *testing.T) {
-		viper.Reset()
-		if err := os.WriteFile(cfg, []byte("storage:\n  db_path: /old/db.sqlite\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		viper.Set("storage.db_path", "/old/db.sqlite")
-		got := resolvedInitDBPath(cwd, "", cfg)
-		if got == "/old/db.sqlite" {
-			t.Errorf("registered the db_path of the config init is replacing: %q", got)
-		}
-		if !strings.HasSuffix(got, "db.sqlite") {
-			t.Errorf("got %q, want the global default", got)
-		}
-	})
+// localDB is the project's own database as init resolves it (the
+// invocation directory has symlinks expanded).
+func localDB(t *testing.T, f initDryRunFixture) string {
+	t.Helper()
+	proj, err := filepath.EvalSymlinks(f.proj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(proj, ".tlc", "db.sqlite")
 }
 
 func registeredDBPath(t *testing.T, registryDB, id string) string {
