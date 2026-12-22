@@ -234,12 +234,12 @@ var ProjectRepairCmd = &cobra.Command{
 		if format == formatJSON || format == formatYAML {
 			return output.Render(cmd.OutOrStdout(), format, report) //nolint:wrapcheck // kit typed errors surface verbatim
 		}
-		renderRepairReport(cmd, report, projectRepairAll, projectRepairYes)
+		renderRepairReport(cmd, report, projectRepairAll)
 		return nil
 	},
 }
 
-func renderRepairReport(cmd *cobra.Command, rep repairReport, all, yes bool) {
+func renderRepairReport(cmd *cobra.Command, rep repairReport, all bool) {
 	w := cmd.OutOrStdout()
 	shown := 0
 	for _, v := range rep.Rows {
@@ -289,8 +289,8 @@ func renderRepairReport(cmd *cobra.Command, rep repairReport, all, yes bool) {
 		return
 	}
 	_, _ = fmt.Fprintf(w, "%d row(s) checked in %s: %s\n", len(rep.Rows), rep.Registry, strings.Join(parts, ", "))
-	if n := rep.Summary[repairMismatch]; n > 0 && !yes {
-		_, _ = fmt.Fprintf(w, "Dry run: re-run with --yes to re-point the %d mismatched row(s).\n", n)
+	if n := rep.Summary[repairMismatch]; n > 0 && rep.DryRun {
+		_, _ = fmt.Fprintf(w, "Nothing re-pointed: re-run with --yes (and without --dry-run) to re-point the %d mismatched row(s).\n", n)
 	}
 	if n := rep.Summary[repairSplit]; n > 0 {
 		_, _ = fmt.Fprintf(w, "%d split row(s) need their tasks merged into one database; repair leaves them alone.\n", n)

@@ -1,10 +1,8 @@
 package cli
 
 // The registry row `tlc init` writes must name the database the project's
-// config resolves to. It used to name <project>/.tlc/db.sqlite whatever
-// the config said, so a project whose tasks live in the global database
-// was registered at an empty local one and cross-project references to
-// it could not resolve.
+// config resolves to: a project whose tasks live in the global database
+// is registered there, not at an empty local .tlc/db.sqlite.
 
 import (
 	"os"

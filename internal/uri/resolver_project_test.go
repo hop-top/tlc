@@ -15,7 +15,7 @@ import (
 
 // projectFixture lays out a project root whose registry row names
 // <root>/.tlc/db.sqlite (rowDB) while its config says storage.db_path is
-// cfgDB, the shape init used to leave behind for a project whose tasks
+// cfgDB, the shape of a project whose tasks
 // live in another database.
 type projectFixture struct {
 	registry *storage.SQLiteStorage
