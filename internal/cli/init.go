@@ -248,46 +248,11 @@ func runInit(cmd *cobra.Command, storageBackend *string, dbPath *string, force *
 	if storErr == nil {
 		defer func() { _ = s.Close() }()
 
-		existingTasks, err := s.ListTasks(ctx, core.Query{
-			Filters: []core.FieldFilter{{Field: "project_id", Value: detectedID}},
-			Limit:   1,
-		})
-		if err == nil && len(existingTasks) > 0 {
-			strategy := resolveDuplicateIDStrategy(*duplicateIDStrategy)
-
-			switch strategy {
-			case strategyShare:
-				log.Warn("Sharing existing project", "project_id", detectedID, "task_count", len(existingTasks))
-				finalProjectID = detectedID
-
-			case "unique":
-				finalProjectID = generateUniqueProjectID(ctx, s, detectedID)
-				log.Info("Created unique project", "project_id", finalProjectID, "parent", detectedID)
-
-			case "prompt":
-				if cmd.Flags().Changed("duplicate-id-strategy") {
-					// Strategy explicitly set via flag — just save it, don't prompt now
-					log.Warn("Sharing existing project (prompt strategy set for future use)", "project_id", detectedID, "task_count", len(existingTasks))
-				} else {
-					if !interactiveAvailable(cmd) {
-						// No usable terminal: default to sharing (recommended)
-						// rather than crashing in huh opening /dev/tty.
-						log.Warn("Sharing existing project (non-interactive)", "project_id", detectedID, "task_count", len(existingTasks))
-						break
-					}
-					choice, err := promptDuplicateIDStrategy(detectedID, len(existingTasks))
-					if err != nil {
-						return fmt.Errorf("failed to prompt for duplicate strategy: %w", err)
-					}
-					if choice == "unique" {
-						finalProjectID = generateUniqueProjectID(ctx, s, detectedID)
-						log.Info("Created unique project", "project_id", finalProjectID, "parent", detectedID)
-					} else {
-						log.Warn("Sharing existing project", "project_id", detectedID, "task_count", len(existingTasks))
-					}
-				}
-			}
+		id, err := settleInitProjectID(ctx, cmd, s, detectedID, *duplicateIDStrategy)
+		if err != nil {
+			return err
 		}
+		finalProjectID = id
 	}
 
 	projectCfg["id"] = finalProjectID
@@ -387,6 +352,51 @@ func runInit(cmd *cobra.Command, storageBackend *string, dbPath *string, force *
 
 	log.Info("Initialized TLC", "directory", filepath.Base(os.Getenv("PWD")), "project_id", finalProjectID, "mode", mode)
 	return nil
+}
+
+// settleInitProjectID applies the duplicate-id strategy when detectedID
+// already has tasks in s, and returns the id the project is recorded under.
+func settleInitProjectID(
+	ctx context.Context, cmd *cobra.Command, s *storage.SQLiteStorage, detectedID, strategyFlag string,
+) (string, error) {
+	existingTasks, err := s.ListTasks(ctx, core.Query{
+		Filters: []core.FieldFilter{{Field: "project_id", Value: detectedID}},
+		Limit:   1,
+	})
+	if err != nil || len(existingTasks) == 0 {
+		return detectedID, nil
+	}
+	n := len(existingTasks)
+	unique := func() string {
+		id := generateUniqueProjectID(ctx, s, detectedID)
+		log.Info("Created unique project", "project_id", id, "parent", detectedID)
+		return id
+	}
+	switch resolveDuplicateIDStrategy(strategyFlag) {
+	case "unique":
+		return unique(), nil
+	case "prompt":
+		if cmd.Flags().Changed("duplicate-id-strategy") {
+			// Strategy explicitly set via flag — just save it, don't prompt now
+			log.Warn("Sharing existing project (prompt strategy set for future use)", "project_id", detectedID, "task_count", n)
+			return detectedID, nil
+		}
+		if !interactiveAvailable(cmd) {
+			// No usable terminal: default to sharing (recommended)
+			// rather than crashing in huh opening /dev/tty.
+			log.Warn("Sharing existing project (non-interactive)", "project_id", detectedID, "task_count", n)
+			return detectedID, nil
+		}
+		choice, err := promptDuplicateIDStrategy(detectedID, n)
+		if err != nil {
+			return "", fmt.Errorf("failed to prompt for duplicate strategy: %w", err)
+		}
+		if choice == "unique" {
+			return unique(), nil
+		}
+	}
+	log.Warn("Sharing existing project", "project_id", detectedID, "task_count", n)
+	return detectedID, nil
 }
 
 func projectExists(ctx context.Context, s *storage.SQLiteStorage, projectID string) bool {
