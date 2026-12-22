@@ -375,7 +375,11 @@ func runTaskListWorkspace(
 	defer func() { _ = store.Close() }()
 
 	reg := workspace.NewRegistry()
-	reg.Register(workspace.NewFilesystemAdapter(store))
+	projectReg, err := store.Registry()
+	if err != nil {
+		return fmt.Errorf("failed to open project registry: %w", err)
+	}
+	reg.Register(workspace.NewFilesystemAdapter(projectReg))
 
 	projects, err := workspace.ListProjects(*ws, reg)
 	if err != nil {

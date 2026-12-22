@@ -283,7 +283,7 @@ func findBlockingTasks(ctx context.Context, registryStorage *storage.SQLiteStora
 	handles := []storageHandle{{key: "current", storage: registryStorage}}
 	seenHandles := map[string]struct{}{"current": {}}
 
-	projects, err := registryStorage.ListAllProjects(ctx)
+	projects, err := listRegisteredProjects(ctx, registryStorage)
 	if err == nil {
 		for _, project := range projects {
 			if _, ok := seenHandles[project.DBPath]; ok {

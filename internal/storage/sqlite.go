@@ -58,6 +58,7 @@ type SQLiteStorage struct {
 	dbPath    string
 	writeLock sync.Mutex
 	projector Projector
+	registry  registryLink
 }
 
 // SetProjector attaches an optional Projector for filesystem projection.
@@ -1116,6 +1117,7 @@ func (s *SQLiteStorage) ListAllTags(ctx context.Context) ([]string, error) {
 }
 
 func (s *SQLiteStorage) Close() error {
+	s.closeRegistry()
 	if err := s.db.Close(); err != nil {
 		return fmt.Errorf("failed to close database: %w", err)
 	}

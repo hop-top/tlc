@@ -66,12 +66,12 @@ func previewInit(cmd *cobra.Command, in initPreviewInput) error {
 	})
 
 	// Project id, with the duplicate-id decision a real run makes.
-	registryDB := registryDatabasePath()
+	taskDB := taskDatabasePath()
 	detectedID := in.projectID
 	if detectedID == "" {
 		detectedID = core.DetectProjectID()
 	}
-	finalID, idNote := previewProjectID(cmd, in, registryDB, detectedID, &warnings)
+	finalID, idNote := previewProjectID(cmd, in, taskDB, detectedID, &warnings)
 	lines = append(lines, previewLine{label: "Project ID", text: finalID + idNote})
 
 	// Storage.
@@ -92,7 +92,7 @@ func previewInit(cmd *cobra.Command, in initPreviewInput) error {
 	lines = append(lines, previewGitignore(cmd, in, track)...)
 
 	// Registry.
-	lines = append(lines, previewRegistry(in, registryDB, finalID, configFile))
+	lines = append(lines, previewRegistry(in, registryDBPath(), finalID, configFile))
 
 	if structuredPreview(cmd) {
 		plan := kitcli.Plan{Warnings: warnings}
@@ -247,9 +247,10 @@ func resolvedInitDBPath(cwd, flagPath, configFile string) string {
 	return filepath.Clean(p)
 }
 
-// registryDatabasePath is the database a real run registers the project
-// in: storage.db_path, else the global data dir (getStorageRaw's rule).
-func registryDatabasePath() string {
+// taskDatabasePath is the database a real run keeps tasks in:
+// storage.db_path, else the global data dir (getStorageRaw's rule). The
+// project registry is separate and always global (registryDBPath).
+func taskDatabasePath() string {
 	if p := viper.GetString("storage.db_path"); p != "" {
 		return p
 	}
@@ -260,16 +261,16 @@ func registryDatabasePath() string {
 // read-only database access. It returns the id a real run would record
 // and a parenthetical saying why when that is not the detected id.
 func previewProjectID(
-	cmd *cobra.Command, in initPreviewInput, registryDB, detectedID string, warnings *[]string,
+	cmd *cobra.Command, in initPreviewInput, taskDB, detectedID string, warnings *[]string,
 ) (id, note string) {
-	if viper.GetString("storage.backend") != backendSQLite || !projectHasTasks(registryDB, detectedID) {
+	if viper.GetString("storage.backend") != backendSQLite || !projectHasTasks(taskDB, detectedID) {
 		return detectedID, ""
 	}
 	switch resolveDuplicateIDStrategy(in.duplicateIDStrategy) {
 	case strategyShare:
 		return detectedID, " (shares the existing project)"
 	case "unique":
-		return uniqueProjectID(detectedID, func(c string) bool { return projectHasTasks(registryDB, c) }),
+		return uniqueProjectID(detectedID, func(c string) bool { return projectHasTasks(taskDB, c) }),
 			fmt.Sprintf(" (unique: %s already has tasks)", detectedID)
 	case "prompt":
 		if cmd.Flags().Changed("duplicate-id-strategy") {

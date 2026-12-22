@@ -8,7 +8,6 @@ import (
 	"github.com/spf13/cobra"
 	"hop.top/tlc/internal/core"
 	"hop.top/tlc/internal/storage"
-	"hop.top/tlc/internal/uri"
 )
 
 var (
@@ -127,7 +126,7 @@ func runTaskMove(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	dstProj, err := uri.ResolveProjectRef(ctx, s, taskMoveTo)
+	dstProj, err := resolveRegisteredProject(ctx, s, taskMoveTo)
 	if err != nil {
 		return fmt.Errorf("--to %q: %w", taskMoveTo, err)
 	}

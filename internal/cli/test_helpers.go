@@ -274,6 +274,9 @@ func resetTestDB(t *testing.T) string {
 		t.Fatalf("failed to write test config: %v", err)
 	}
 	cfgFile = cfgPath
+	// The projects registry is global; pointing the override at the test
+	// database keeps registry reads and writes inside the fixture.
+	t.Setenv("TLC_STORAGE_DB_PATH", dbPath)
 
 	viper.Reset()
 	viper.Set("storage.backend", "sqlite")

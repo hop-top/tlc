@@ -9,7 +9,6 @@ import (
 
 	"hop.top/tlc/internal/core"
 	"hop.top/tlc/internal/storage"
-	"hop.top/tlc/internal/uri"
 )
 
 // moveLoc names where a task lives: the database file (normalised) and
@@ -125,7 +124,7 @@ func (mc *moveCtx) refersToMoved(ref string, holder moveLoc) bool {
 	if project == mc.src.Project {
 		return true
 	}
-	rp, err := uri.ResolveProjectRef(mc.ctx, mc.registry, project)
+	rp, err := resolveRegisteredProject(mc.ctx, mc.registry, project)
 	if err != nil {
 		return false
 	}
@@ -152,7 +151,7 @@ func (mc *moveCtx) locate(ref string, holder moveLoc) (moveLoc, string, error) {
 	project, id := splitBlockedByRef(ref)
 	db := holder.DB
 	if project != "" {
-		rp, err := uri.ResolveProjectRef(mc.ctx, mc.registry, project)
+		rp, err := resolveRegisteredProject(mc.ctx, mc.registry, project)
 		if err != nil {
 			return moveLoc{}, "", fmt.Errorf("blocked_by %q: %w", ref, err)
 		}
@@ -260,7 +259,7 @@ func reachableDBs(ctx context.Context, registry *storage.SQLiteStorage, extra ..
 		}
 	}
 	add(registry.Path())
-	projects, err := registry.ListAllProjects(ctx)
+	projects, err := listRegisteredProjects(ctx, registry)
 	if err != nil {
 		return nil, fmt.Errorf("list projects: %w", err)
 	}

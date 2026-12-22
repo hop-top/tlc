@@ -62,7 +62,7 @@ type ErrProjectNotFound struct {
 
 func (e *ErrProjectNotFound) Error() string {
 	return fmt.Sprintf(
-		"project %q not found in registry; run 'tlc init' in the project root to register it",
+		"project %q is not in the global registry; see 'tlc project list' or register it with 'tlc project register'",
 		e.ProjectID,
 	)
 }

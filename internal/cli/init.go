@@ -278,23 +278,10 @@ func runInit(cmd *cobra.Command, storageBackend *string, dbPath *string, force *
 		spaceURI := inferSpaceURI()
 		label := inferLabel(finalProjectID)
 
-		existing, lookupErr := s.LookupProject(ctx, finalProjectID)
-		if lookupErr == nil && existing != nil {
-			// Reconnect: update the stored db_path
-			if updateErr := s.UpdateProjectPath(ctx, finalProjectID, projDBPath); updateErr != nil {
-				log.Warn("Failed to update project path", "error", updateErr)
-			} else {
-				log.Info("Reconnected to existing project",
-					"project_id", finalProjectID,
-					"registered", DisplayTime(existing.RegisteredAt, LayoutDate))
-			}
+		if reg, regErr := s.Registry(); regErr != nil {
+			log.Warn("Failed to open project registry", "error", regErr)
 		} else {
-			// New project: register it
-			if regErr := s.RegisterProject(ctx, finalProjectID, projDBPath, spaceURI, label); regErr != nil {
-				log.Warn("Failed to register project", "error", regErr)
-			} else {
-				log.Info("Registered new project", "project_id", finalProjectID)
-			}
+			registerInitProject(ctx, reg, finalProjectID, projDBPath, spaceURI, label)
 		}
 	}
 
@@ -511,4 +498,25 @@ func init() {
 	addInitFlags(ProjectInitCmd)
 
 	RootCmd.AddCommand(InitCmd)
+}
+
+// registerInitProject records the project in the global registry, or
+// re-points the row it already has at db_path.
+func registerInitProject(ctx context.Context, reg *storage.SQLiteStorage, projectID, dbPath, spaceURI, label string) {
+	existing, err := reg.LookupProject(ctx, projectID)
+	if err == nil && existing != nil {
+		if updateErr := reg.UpdateProjectPath(ctx, projectID, dbPath); updateErr != nil {
+			log.Warn("Failed to update project path", "error", updateErr)
+			return
+		}
+		log.Info("Reconnected to existing project",
+			"project_id", projectID,
+			"registered", DisplayTime(existing.RegisteredAt, LayoutDate))
+		return
+	}
+	if regErr := reg.RegisterProject(ctx, projectID, dbPath, spaceURI, label); regErr != nil {
+		log.Warn("Failed to register project", "error", regErr)
+		return
+	}
+	log.Info("Registered new project", "project_id", projectID)
 }
