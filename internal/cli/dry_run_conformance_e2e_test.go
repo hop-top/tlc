@@ -288,6 +288,7 @@ var dryRunExemptions = map[string]string{
 	"project register": "writes a registry row, not the store snapshot; covered by TestProjectRegister_DryRunWritesNothing",
 	"project update":   "rewrites a registry row, not the store snapshot; covered by TestProjectUpdate_DryRunWritesNothing",
 	"project rm":       "deletes a registry row, not the store snapshot; covered by TestProjectRm",
+	"project repair":   "re-points registry rows, not the store snapshot; covered by TestProjectRepair_ReportChangesNothing",
 	"project import":   "requires an export file fixture and rewrites the registry; not store-shaped",
 	"project export":   "writes an export file, not the store; nothing in the snapshot can move",
 
