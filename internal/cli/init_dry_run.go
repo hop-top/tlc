@@ -92,7 +92,7 @@ func previewInit(cmd *cobra.Command, in initPreviewInput) error {
 	lines = append(lines, previewGitignore(cmd, in, track)...)
 
 	// Registry.
-	lines = append(lines, previewRegistry(in, registryDB, finalID))
+	lines = append(lines, previewRegistry(in, registryDB, finalID, configFile))
 
 	if structuredPreview(cmd) {
 		plan := kitcli.Plan{Warnings: warnings}
@@ -219,6 +219,36 @@ func inheritedDBPath(replaced string) string {
 	return v.GetString("storage.db_path")
 }
 
+// resolvedInitDBPath is the database the project's tasks will live in
+// once init has written its config: --db-path when given, else
+// whatever storage.db_path resolves to without the project config init
+// is about to replace, else the global default. This is what the
+// registry row must record. A project whose config resolves to the
+// global database used to be registered at its (never created) local
+// .tlc/db.sqlite, so every cross-project reference to it looked up an
+// empty database.
+//
+// A relative path is made absolute against cwd, the directory init was
+// invoked from, so the row means the same thing to every later reader.
+func resolvedInitDBPath(cwd, flagPath, configFile string) string {
+	p := flagPath
+	if p == "" {
+		p = viper.GetString("storage.db_path")
+		// The value came from the config init is replacing; the new
+		// config will not carry it, so look beneath it.
+		if old := existingConfigDBPath(configFile); old != "" && old == p {
+			p = inheritedDBPath(configFile)
+		}
+	}
+	if p == "" {
+		p = filepath.Join(config.UserDataDir(), "db.sqlite")
+	}
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(cwd, p)
+	}
+	return filepath.Clean(p)
+}
+
 // registryDatabasePath is the database a real run registers the project
 // in: storage.db_path, else the global data dir (getStorageRaw's rule).
 func registryDatabasePath() string {
@@ -318,12 +348,12 @@ func trackReason(cmd *cobra.Command) string {
 }
 
 // previewRegistry reports the project registry row a real run writes.
-func previewRegistry(in initPreviewInput, registryDB, projectID string) previewLine {
+func previewRegistry(in initPreviewInput, registryDB, projectID, configFile string) previewLine {
 	target := "project:" + projectID
 	if viper.GetString("storage.backend") != backendSQLite {
 		return previewLine{label: "Registry", text: "none (unsupported global storage backend)"}
 	}
-	projDB := localProjectDBPathAt(in.cwd)
+	projDB := resolvedInitDBPath(in.cwd, in.dbPath, configFile)
 	registered := registeredProjectPath(registryDB, projectID)
 	switch {
 	case registered != "":

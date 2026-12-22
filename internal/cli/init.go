@@ -81,15 +81,6 @@ const (
 	strategyShare = "share"
 )
 
-// localProjectDBPathAt returns the absolute path to the project's local
-// SQLite database, respecting the current entry mode, resolved against
-// baseDir. Callers capture baseDir at command entry so a later chdir
-// cannot move the path that gets recorded in the project registry.
-func localProjectDBPathAt(baseDir string) string {
-	mode := config.DetectMode()
-	return filepath.Join(config.LocalConfigDirAt(baseDir, mode), dbFileName())
-}
-
 // inferSpaceURI detects the workspace space URI from the directory
 // structure. If cwd is under $HOME/.w/<org>/, returns that path.
 func inferSpaceURI() string {
@@ -283,7 +274,7 @@ func runInit(cmd *cobra.Command, storageBackend *string, dbPath *string, force *
 		}
 
 		// Register or reconnect the project in the global projects table.
-		projDBPath := localProjectDBPathAt(cwd)
+		projDBPath := resolvedInitDBPath(cwd, *dbPath, filepath.Join(configDir, "config.yaml"))
 		spaceURI := inferSpaceURI()
 		label := inferLabel(finalProjectID)
 
