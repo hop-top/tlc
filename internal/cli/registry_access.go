@@ -111,7 +111,7 @@ func warnStrayProjectRows(ctx context.Context, local, reg *storage.SQLiteStorage
 	// sees a link fail to resolve must see this next to the error.
 	_, _ = fmt.Fprintf(registryWarnOut,
 		"warning: %s holds projects rows that are ignored (%s); the registry is %s. "+
-			"Compare with 'tlc project list' and add what is missing with 'tlc project register' or 'tlc project update'\n",
+			"Fold them into the registry with 'tlc project repair --adopt-local'\n",
 		local.Path(), strings.Join(parts, "; "), reg.Path())
 }
 
