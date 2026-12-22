@@ -536,7 +536,7 @@ environment (for example `JIRA_EMAIL` / `JIRA_TOKEN`), not through
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `backend` | enum | `sqlite` | Storage backend: `sqlite`, `local` |
-| `db_path` | path | `.tlc/db.sqlite` | Database file path |
+| `db_path` | path | `.tlc/db.sqlite` | Database file path; relative paths in a project config resolve against the project root (see `config-discovery.md`) |
 
 `postgres` is still accepted by config validation but is not
 implemented; there is no connection-string key to go with it.
