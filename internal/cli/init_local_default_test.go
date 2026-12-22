@@ -292,7 +292,7 @@ func TestInit_FromExportSymlinkedDBPathIsRefused(t *testing.T) {
 			if out, code := f.run(t, "init", "--from-export", file); code != 2 || !strings.Contains(out, "symbolic link") {
 				t.Fatalf("want usage error naming the symlink, exit %d:\n%s", code, out)
 			}
-			if entries, _ := os.ReadDir(outside); len(entries) != 0 { //nolint:errcheck // empty dir
+			if entries, _ := os.ReadDir(outside); len(entries) != 0 {
 				t.Errorf("init wrote outside the project: %v", entries)
 			}
 			if _, err := os.Stat(initConfigPath(f)); !os.IsNotExist(err) {
