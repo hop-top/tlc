@@ -142,12 +142,8 @@ func printInitPreview(w io.Writer, cwd string, lines []previewLine, warnings []s
 	}
 }
 
-// newConfigDatabaseText describes the database the config a real run
-// writes resolves to, and what that run drops from the config it replaces.
-//
-// It is not the registry database: the effective viper value includes the
-// project config about to be overwritten, so a path that file sets would
-// be reported for a config that no longer sets it.
+// newConfigDatabaseText names the database a real run records and notes
+// the storage.db_path it replaces in the current config.
 func newConfigDatabaseText(in initPreviewInput, configFile string) string {
 	text := in.dbPath
 	if old := existingConfigDBPath(configFile); old != "" && old != in.dbPath {
@@ -255,17 +251,18 @@ func previewGitignore(cmd *cobra.Command, in initPreviewInput, track bool) []pre
 
 	inner := filepath.Join(in.configDir, ".gitignore")
 	content, readErr := os.ReadFile(inner)
+	missing := missingGitignoreEntries(string(content))
 	switch {
-	case readErr == nil && strings.Contains(string(content), "tasks/"):
-		out = append(out, previewLine{label: ".gitignore", text: inner + " already lists tasks/"})
+	case len(missing) == 0:
+		out = append(out, previewLine{label: ".gitignore", text: inner + " already lists " + strings.Join(innerGitignoreEntries, ", ")})
 	case readErr == nil:
 		out = append(out, previewLine{
-			label: ".gitignore", text: "append tasks/ to " + inner,
+			label: ".gitignore", text: "append " + strings.Join(missing, ", ") + " to " + inner,
 			effect: &kitcli.Effect{Kind: "update", Target: "file:" + inner, Reversible: true},
 		})
 	default:
 		out = append(out, previewLine{
-			label: ".gitignore", text: "create " + inner + " with tasks/",
+			label: ".gitignore", text: "create " + inner + " with " + strings.Join(missing, ", "),
 			effect: &kitcli.Effect{Kind: "create", Target: "file:" + inner, Reversible: true},
 		})
 	}

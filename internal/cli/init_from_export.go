@@ -21,7 +21,7 @@ func addInitFromExportFlag(cmd *cobra.Command) {
 		"project.fallback_mode, project.duplicate_id_strategy, storage.backend, storage.db_path, "+
 		"output.format, output.color and git.track are taken from it; every other key is listed as "+
 		"not applied. Explicit flags win over the file, the file over defaults. storage.db_path "+
-		"is used only when relative and inside the project; otherwise the project keeps its own database, or pass --db-path or --global")
+		"is used only when relative and inside the project; otherwise init fails and asks for --db-path or --global")
 }
 
 // seedKey is one config key init takes from an export file.
