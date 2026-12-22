@@ -374,8 +374,9 @@ tlc project repair --adopt-local --yes      # apply; --dry-run wins over --yes
 
 Scans the current project's task database and every database a registry row names for
 `projects` rows. Rows are never read from a task database otherwise; this is the one way to move
-them. `--format json|yaml` gives the same report shape as plain `repair` (`dry_run`, `registry`,
-`summary`, `rows`, each row with `evidence` task counts and `applied`).
+them. Project ids as arguments limit the run to those rows. `--format json|yaml` gives the
+top-level keys of plain `repair` (`dry_run`, `registry`, `summary`, `rows`, optional `warnings`);
+each row carries `local_db`, `db_path`, `registry_db_path`, `evidence` task counts and `applied`.
 
 | Verdict | Meaning | `--yes` |
 |---------|---------|---------|
