@@ -98,6 +98,16 @@ func validDBPath(v any) error {
 	if !ok || s == "" || !filepath.IsLocal(s) {
 		return fmt.Errorf("%q is not a relative path inside the project", fmt.Sprint(v))
 	}
+	// The sqlite driver reads `?`, `#`, `%` and a `file:` prefix as URI
+	// syntax (connection parameters), not as part of a file name.
+	if strings.ContainsAny(s, "?#%") || strings.HasPrefix(strings.ToLower(s), "file:") {
+		return fmt.Errorf("%q contains database URI syntax (a question mark, hash, percent sign or file: prefix)", s)
+	}
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f {
+			return fmt.Errorf("%q contains a control character", s)
+		}
+	}
 	return nil
 }
 
