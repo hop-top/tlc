@@ -198,7 +198,13 @@ tlc://hop-top/tlc/task_01h455vb4pex5vsknk084sn02q
 
 ```
 tlc://project/T-0042  ← Resolved to task_01h455vb4pex5vsknk084sn02q before persistence
+hop-top/tlc/T-0042    ← Same, without the scheme
 ```
+
+`T-NNNN` is the task's `seq` within the named project. It is looked up in
+the database the project's registry row names, scoped to that project, and
+falls back to the project's configured database exactly as a TypeID does.
+A bare `T-NNNN` means the current project.
 
 **Recipes** are named, not TypeID'd — the file on the search path is the
 identity, so both forms carry the name:
