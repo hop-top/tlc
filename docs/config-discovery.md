@@ -241,9 +241,22 @@ shown use **standalone** names; substitute `.hop/tlc.yaml` and
 
 In **hop** mode the same cascade applies but every probe uses
 `.hop/tlc.yaml` and `.hop/tlc/config.yaml` instead of the `.tlc`
-variants. When hop mode was forced (`TLC_MODE=hop`) or inherited and
-the walk finds no hop config at all, the standalone probes run instead,
-so a project whose only config is `.tlc/` keeps reading its own store.
+variants. Hop mode can be forced (`TLC_MODE=hop`) or inherited from a
+hub above the project. A directory on the walk that has no hop config but
+has a standalone one loads the standalone file, so a project whose only
+config is `.tlc/` keeps reading its own `project.id` and `storage.db_path`,
+including when it sits below a hub that carries `.hop/tlc/config.yaml`; the
+closer config wins over the hub's.
+
+### Relative `storage.db_path`
+
+A relative `storage.db_path` set by a project config is anchored at the
+project root: the directory holding `.tlc/` (or `.hop/`, or the flat
+`.tlc.yaml`). It is the same file from the root, from a subdirectory and
+with `-C`. `tlc config get` and `tlc config list` print the resolved
+absolute path. A relative value from an environment variable, a
+`-c storage.db_path=...` override or the user config is not anchored; it
+keeps its ordinary meaning, relative to the working directory.
 
 ### Both Layouts Present
 
