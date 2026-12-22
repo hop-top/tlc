@@ -7,6 +7,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 
 	"charm.land/log/v2"
 	"gopkg.in/yaml.v3"
@@ -97,11 +99,11 @@ func (r *Resolver) lookupTaskIn(
 		}
 	}
 
-	task, err := db.GetTaskInProject(ctx, taskID, projectID)
+	task, err := findTaskIn(ctx, db, projectID, taskID)
 	if err == nil && task == nil && unscopedFallback {
 		// Rows from before project_id stamping carry ''; GetTask
 		// without a project returns the global bucket entry.
-		task, err = db.GetTaskInProject(ctx, taskID, "")
+		task, err = findTaskIn(ctx, db, "", taskID)
 	}
 	if err != nil {
 		release()
@@ -162,4 +164,39 @@ func (r *Resolver) warnf(format string, args ...any) {
 		return
 	}
 	log.Warn(msg)
+}
+
+// taskAliasRe matches the T-NNNN display alias, which is the task's
+// per-project seq and not its stored id.
+var taskAliasRe = regexp.MustCompile(`^T-(\d+)$`)
+
+// findTaskIn looks taskID up in db within projectID. A T-NNNN display
+// alias is matched against the project's seq; a row stored under that
+// literal id (written before seqs were allocated) is accepted next. Any
+// other form is matched against the id.
+func findTaskIn(ctx context.Context, db *storage.SQLiteStorage, projectID, taskID string) (*core.Task, error) {
+	if seq, ok := aliasSeq(taskID); ok {
+		task, err := db.GetTaskInProjectBySeq(ctx, projectID, seq)
+		if err != nil {
+			return nil, fmt.Errorf("lookup seq %d: %w", seq, err)
+		}
+		if task != nil {
+			return task, nil
+		}
+	}
+	task, err := db.GetTaskInProject(ctx, taskID, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("lookup id %s: %w", taskID, err)
+	}
+	return task, nil
+}
+
+// aliasSeq returns the seq a T-NNNN display alias names.
+func aliasSeq(taskID string) (int64, bool) {
+	m := taskAliasRe.FindStringSubmatch(taskID)
+	if m == nil {
+		return 0, false
+	}
+	seq, err := strconv.ParseInt(m[1], 10, 64)
+	return seq, err == nil
 }

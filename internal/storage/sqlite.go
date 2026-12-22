@@ -238,6 +238,22 @@ func (s *SQLiteStorage) GetTaskInProject(ctx context.Context, id, projectID stri
 	return task, err
 }
 
+// GetTaskInProjectBySeq retrieves the task whose display alias seq is seq
+// in exactly projectID. Unlike GetTaskBySeq it does not consult the
+// working directory's project, so it answers for any project in this
+// database.
+func (s *SQLiteStorage) GetTaskInProjectBySeq(ctx context.Context, projectID string, seq int64) (*core.Task, error) {
+	row := s.db.QueryRowContext(
+		ctx, "SELECT "+taskColumns+" FROM tasks WHERE project_id = ? AND seq = ?", projectID, seq,
+	)
+
+	task, err := scanTask(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return task, err
+}
+
 // GetTaskBySeq retrieves a task by its (project_id, seq) display alias.
 // Uses the same code path as GetTask once the typeid is resolved so
 // query semantics, column scanning, and project scoping stay consistent.
