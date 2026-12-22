@@ -202,12 +202,13 @@ duplicate-id and `.gitignore` questions.
 
 ### Inferred Fields
 
-- **`db_path`** (`resolvedInitDBPath`) — the database the project's config resolves to
-  after init: `--db-path` when given, else `storage.db_path` from the environment or the
-  user, system or parent configs (not the project config `init --force` replaces), else
-  the global `<data dir>/db.sqlite`. A relative path is made absolute against the directory
-  init ran in. Init never creates this database, and records no `.tlc/db.sqlite` the config
-  does not point at.
+- **`db_path`** (`chooseInitDBPath`, `resolvedInitDBPath`) — the database the project
+  keeps its tasks in, written to `storage.db_path` and recorded in the registry row:
+  `--db-path` when given; else, with `--global`/`-g`, the global database (the registry's
+  own); else the `storage.db_path` of `--from-export` (relative, inside the project); else
+  the project's own `<config dir>/db.sqlite`. `--global` with `--db-path` is a usage error
+  (exit 2). A relative path is made absolute against the directory init ran in for the row.
+  Init creates the database file when it does not exist yet.
 - **`space_uri`** (`inferSpaceURI`) — space-inference logic:
   1. Resolve `$HOME/.w/` (symlinks expanded).
   2. Compute `filepath.Rel($HOME/.w/, cwd)`.

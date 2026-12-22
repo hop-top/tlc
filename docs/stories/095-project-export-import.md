@@ -146,10 +146,9 @@ was produced.
 
 16b. **Given** a `storage.db_path` in the file that is absolute or escapes
     the project directory, **When** I run `tlc init --from-export <file>`
-    without `--db-path`, **Then** it is a usage error showing the value
-    and asking for `--db-path`, and nothing is written (falling back to the
-    default would point the project at the shared database). With
-    `--db-path` it succeeds and uses the flag's value. A relative path
+    without `--db-path` or `--global`, **Then** it is a usage error showing
+    the value and asking for one of them, and nothing is written. With
+    `--db-path` or `--global` it succeeds and uses the flag's database. A relative path
     inside the project is applied as written.
 
 17. **Given** an export, an empty directory, `tlc init --from-export` and

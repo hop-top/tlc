@@ -8,6 +8,7 @@ Quick reference for daily task work. Scannable in 30 seconds.
 
 ```bash
 tlc init                             # initialise tlc in current dir
+tlc init -g                          # keep tasks in the global database instead of .tlc/db.sqlite
 tlc init --dry-run                   # preview config, project id, db path, .gitignore, registry; writes nothing
 tlc doctor                           # check env + config health
 tlc version                          # verify install
@@ -62,7 +63,7 @@ The file is untrusted, so init takes only `project.id`, `project.fallback_mode`,
 `output.color` and `git.track`, each validated. Every other config key (hooks, plan extractor,
 sync, workspaces, directories) is listed on stderr as not applied; copy it by hand if you trust
 the file. `storage.db_path` is used only when relative and inside the project; otherwise init
-fails and asks for `--db-path`. Import refuses a file whose
+fails and asks for `--db-path` or `--global`. Import refuses a file whose
 `project_id` differs from the current project's (nothing written) and warns when `storage.*`
 differs or no project config exists.
 
