@@ -363,7 +363,10 @@ func settleInitProjectID(
 		Filters: []core.FieldFilter{{Field: "project_id", Value: detectedID}},
 		Limit:   1,
 	})
-	if err != nil || len(existingTasks) == 0 {
+	if err != nil {
+		return detectedID, nil //nolint:nilerr // an unreadable listing means no known duplicate, as before
+	}
+	if len(existingTasks) == 0 {
 		return detectedID, nil
 	}
 	n := len(existingTasks)
