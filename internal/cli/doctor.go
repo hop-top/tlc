@@ -695,7 +695,7 @@ func checkProjectTodoSynced(fix bool) checkResult {
 const projectInactiveThreshold = 30 * 24 * time.Hour
 
 func checkRegisteredProjects(_ bool) checkResult {
-	s, err := getRegistryStorage()
+	s, err := openGlobalRegistry()
 	if err != nil {
 		return checkResult{
 			name:     "registered projects",

@@ -175,7 +175,7 @@ var ProjectRepairCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		s, err := getRegistryStorage()
+		s, err := openGlobalRegistry()
 		if err != nil {
 			return err
 		}

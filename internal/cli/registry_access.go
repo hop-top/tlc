@@ -24,7 +24,8 @@ import (
 // registryWarnOut receives registry warnings.
 var registryWarnOut io.Writer = os.Stderr
 
-// openGlobalRegistry opens the global registry database, creating it
+// openGlobalRegistry opens the global registry database on its own, for commands
+// that never touch a task database (the caller closes it), and, creating it
 // when absent. Its location follows registryDBPath: the
 // TLC_STORAGE_DB_PATH override, the user-level config, then the per-user
 // data directory.
@@ -38,12 +39,6 @@ func openGlobalRegistry() (*storage.SQLiteStorage, error) {
 		return nil, fmt.Errorf("cannot open project registry at %s: %w", dbPath, err)
 	}
 	return s, nil
-}
-
-// getRegistryStorage opens the global registry on its own, for commands
-// that never touch a task database. The caller closes it.
-func getRegistryStorage() (*storage.SQLiteStorage, error) {
-	return openGlobalRegistry()
 }
 
 // sameDatabase reports whether two paths name one database file.
@@ -124,9 +119,9 @@ func warnStrayProjectRows(ctx context.Context, local, reg *storage.SQLiteStorage
 func listRegisteredProjects(ctx context.Context, s *storage.SQLiteStorage) ([]core.RegisteredProject, error) {
 	reg, err := s.Registry()
 	if err != nil {
-		return nil, err
+		return nil, err //nolint:wrapcheck // Registry already names the registry
 	}
-	return reg.ListAllProjects(ctx)
+	return reg.ListAllProjects(ctx) //nolint:wrapcheck // storage errors surface verbatim
 }
 
 // resolveRegisteredProject resolves a project reference (id, label or
@@ -134,7 +129,7 @@ func listRegisteredProjects(ctx context.Context, s *storage.SQLiteStorage) ([]co
 func resolveRegisteredProject(ctx context.Context, s *storage.SQLiteStorage, ref string) (*core.RegisteredProject, error) {
 	reg, err := s.Registry()
 	if err != nil {
-		return nil, err
+		return nil, err //nolint:wrapcheck // Registry already names the registry
 	}
-	return uri.ResolveProjectRef(ctx, reg, ref)
+	return uri.ResolveProjectRef(ctx, reg, ref) //nolint:wrapcheck // typed not-found errors surface verbatim
 }

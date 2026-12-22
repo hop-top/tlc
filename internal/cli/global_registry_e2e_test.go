@@ -235,8 +235,8 @@ func TestStrayProjectRows(t *testing.T) {
 	}
 	local, reg := open("local.sqlite"), open("reg.sqlite")
 	ctx := t.Context()
-	for _, r := range [][3]string{
-		{"same", "/a/db", "both"}, {"gone", "/b/db", "local"}, {"moved", "/c/old", "local"},
+	for _, r := range [][2]string{
+		{"same", "/a/db"}, {"gone", "/b/db"}, {"moved", "/c/old"},
 	} {
 		_ = local.RegisterProject(ctx, r[0], r[1], "", "")
 	}

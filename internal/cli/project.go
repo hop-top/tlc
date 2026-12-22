@@ -361,7 +361,7 @@ var ProjectListCmd = &cobra.Command{
 	},
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		ctx := context.Background()
-		s, err := getRegistryStorage()
+		s, err := openGlobalRegistry()
 		if err != nil {
 			return fmt.Errorf("failed to open storage: %w", err)
 		}
@@ -438,7 +438,7 @@ var ProjectPruneCmd = &cobra.Command{
 	},
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		ctx := context.Background()
-		s, err := getRegistryStorage()
+		s, err := openGlobalRegistry()
 		if err != nil {
 			return fmt.Errorf("failed to open storage: %w", err)
 		}
