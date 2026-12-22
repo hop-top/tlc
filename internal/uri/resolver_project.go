@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -72,7 +73,10 @@ func (r *Resolver) lookupTaskIn(
 	ctx context.Context, dbPath, projectID, taskID string, unscopedFallback bool,
 ) (*ResolvedTask, error) {
 	if _, err := os.Stat(dbPath); err != nil {
-		return nil, nil //nolint:nilnil // a missing database holds no task
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil //nolint:nilnil // a missing database holds no task
+		}
+		return nil, fmt.Errorf("failed to stat project database %q: %w", dbPath, err)
 	}
 	cached := r.DBCache != nil
 	var (
@@ -101,7 +105,7 @@ func (r *Resolver) lookupTaskIn(
 	}
 	if err != nil {
 		release()
-		return nil, err
+		return nil, fmt.Errorf("failed to look up %s in %q: %w", taskID, dbPath, err)
 	}
 	if task == nil {
 		release()
