@@ -170,8 +170,9 @@ var ProjectRepairCmd = &cobra.Command{
 		"row names for projects rows the registry should hold. A row the registry lacks is copied " +
 		"in (db_path made absolute) and deleted from the task database (adopted); a row the " +
 		"registry already holds with the same database is only deleted (duplicate removed); a row " +
-		"the registry holds with another database is left alone and reported with task counts " +
-		"(conflict). Each task database is written in one step with the registry; tasks are never moved.",
+		"whose database file is missing is never adopted and is deleted (stale), as is a row whose " +
+		"file is missing while the registry's exists; a row the registry holds with another " +
+		"database is left alone and reported with task counts (conflict). Each task database is written in one step with the registry; tasks are never moved.",
 	Annotations: map[string]string{
 		"kit/side-effect": "write-local",
 		"kit/idempotent":  "yes",

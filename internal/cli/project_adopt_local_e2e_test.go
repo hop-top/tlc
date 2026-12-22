@@ -7,6 +7,7 @@ package cli
 import (
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -33,6 +34,10 @@ func newAdoptFixture(t *testing.T) adoptFixture {
 		conflictL:             filepath.Join(g.home, "work", "cl", "db.sqlite"),
 	}
 	f.relDB = filepath.Join(g.local, ".tlc", "rel.sqlite")
+
+	for _, db := range []string{f.adoptDB, f.relDB, f.conflictGlobal, f.conflictL} {
+		touchDB(t, db)
+	}
 
 	gs, err := storage.NewSQLiteStorage(g.globalDB)
 	if err != nil {
@@ -61,6 +66,20 @@ func newAdoptFixture(t *testing.T) adoptFixture {
 	return f
 }
 
+// touchDB creates an empty task database at path, so a row naming it
+// is not stale.
+func touchDB(t *testing.T, path string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	s, err := storage.NewSQLiteStorage(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = s.Close()
+}
+
 type adoptJSON struct {
 	DryRun   bool           `json:"dry_run"`
 	Registry string         `json:"registry"`
@@ -71,6 +90,7 @@ type adoptJSON struct {
 		LocalDB        string `json:"local_db"`
 		DBPath         string `json:"db_path"`
 		RegistryDBPath string `json:"registry_db_path"`
+		Reason         string `json:"reason"`
 		Applied        bool   `json:"applied"`
 		Evidence       []struct {
 			DBPath string `json:"db_path"`
