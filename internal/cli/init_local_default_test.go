@@ -198,3 +198,43 @@ func TestInit_FromExportUnsafePathNeedsFlag(t *testing.T) {
 		t.Fatalf("-g should decide: exit %d:\n%s", code, out)
 	}
 }
+
+// A db_path from an export reaches the sqlite driver, which reads `?` as
+// the start of connection parameters and `file:` as a URI. None of that
+// may ride in on an untrusted file.
+func TestValidDBPath_RejectsDSNSyntax(t *testing.T) {
+	for _, bad := range []string{
+		".tlc/x.sqlite?_pragma=journal_mode(OFF)",
+		".tlc/x.sqlite#frag",
+		".tlc/x%3Fy.sqlite",
+		"file:.tlc/x.sqlite",
+		"FILE:.tlc/x.sqlite",
+		".tlc/x\n.sqlite",
+		".tlc/x\x00.sqlite",
+		"../x.sqlite",
+		"/abs/x.sqlite",
+	} {
+		if err := validDBPath(bad); err == nil {
+			t.Errorf("validDBPath(%q) accepted", bad)
+		}
+	}
+	for _, ok := range []string{".tlc/db.sqlite", "data/my project/x.db"} {
+		if err := validDBPath(ok); err != nil {
+			t.Errorf("validDBPath(%q): %v", ok, err)
+		}
+	}
+}
+
+func TestInit_FromExportDSNPathIsUsageError(t *testing.T) {
+	f := newInitDryRunFixture(t)
+	file := filepath.Join(f.home, "dsn.yaml")
+	body := "version: \"1\"\nconfig:\n  storage:\n    backend: sqlite\n    db_path: \".tlc/x.sqlite?_pragma=journal_mode(OFF)\"\n"
+	if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before := treeSnapshot(t, f.home)
+	if out, code := f.run(t, "init", "--from-export", file); code != 2 {
+		t.Fatalf("exit %d, want 2:\n%s", code, out)
+	}
+	assertTreeUnchanged(t, before, treeSnapshot(t, f.home))
+}
