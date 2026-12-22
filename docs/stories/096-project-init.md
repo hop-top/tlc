@@ -28,8 +28,9 @@ the `.gitignore` changes before the directory becomes a tlc project.
    no migration backup, no registry row. A plain `tlc init` right after
    succeeds without `--force`.
 
-2. **Given** `--storage` or `--db-path`, **When** I run `tlc init --dry-run`,
-   **Then** the storage line shows those values.
+2. **Given** `--storage`, `--db-path` or `--global`, **When** I run
+   `tlc init --dry-run`, **Then** the storage line shows those values and the
+   registry line shows the database the row will name.
 
 3. **Given** a directory that already holds a config, **When** I run
    `tlc init --dry-run`, **Then** it fails with the message and exit code of
