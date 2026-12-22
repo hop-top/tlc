@@ -849,7 +849,7 @@ func exitCodeFor(err error) int {
 func initConfig() {
 	setDefaults()
 	pendingConfigErr = nil
-	projectDBPathRaw, projectDBPathRoot = "", ""
+	projectDBPathRaw, projectDBPathRoot, dbPathOverridden = "", "", false
 
 	// Enable AutomaticEnv early so TLC_-prefixed env vars feed every
 	// viper.Get call below, including TLC_CONFIG (documented in
@@ -984,6 +984,15 @@ func initConfig() {
 		}
 	}
 	for k, v := range configOverrides {
+		// kit returns key=value pairs as one nested map ("storage" ->
+		// {"db_path": ...}); a dotted key can also appear.
+		if m, ok := v.(map[string]any); ok && k == "storage" {
+			if _, set := m["db_path"]; set {
+				dbPathOverridden = true
+			}
+		} else if k == "storage.db_path" {
+			dbPathOverridden = true
+		}
 		viper.Set(k, v)
 	}
 

@@ -236,6 +236,8 @@ func resolvedInitDBPath(cwd, flagPath, configFile string) string {
 		// config will not carry it, so look beneath it.
 		if old := existingConfigDBPath(configFile); old != "" && old == p {
 			p = inheritedDBPath(configFile)
+		} else {
+			p = resolveStorageDBPath(p)
 		}
 	}
 	if p == "" {
