@@ -22,7 +22,11 @@ const (
 	adoptAdopted   = "adopted"           // registry lacked the row: copied in, local row deleted
 	adoptDuplicate = "duplicate_removed" // registry holds an equal row: local row deleted
 	adoptConflict  = "conflict"          // registry names another database: nothing touched
+	adoptStale     = "stale"             // the row's database file is gone: local row deleted, never adopted
 )
+
+// reasonDBPathMissing explains a stale verdict.
+const reasonDBPathMissing = "db_path missing"
 
 // adoptRow is the verdict for one stray projects row of a task database.
 type adoptRow struct {
@@ -35,7 +39,9 @@ type adoptRow struct {
 	// RegistryDBPath is the registry row's db_path when it has one.
 	RegistryDBPath string    `json:"registry_db_path,omitempty" yaml:"registry_db_path,omitempty"`
 	Evidence       []dbTasks `json:"evidence" yaml:"evidence"`
-	Applied        bool      `json:"applied" yaml:"applied"`
+	// Reason says why a row is stale.
+	Reason  string `json:"reason,omitempty" yaml:"reason,omitempty"`
+	Applied bool   `json:"applied" yaml:"applied"`
 
 	row core.RegisteredProject
 }
@@ -88,6 +94,14 @@ func adoptCandidates(registry *storage.SQLiteStorage, rows []core.RegisteredProj
 	return out
 }
 
+// fileMissing reports a database file that is certainly absent. Any
+// other stat outcome counts as present: only a clear absence may cost a
+// row.
+func fileMissing(path string) bool {
+	_, err := os.Stat(path)
+	return errors.Is(err, os.ErrNotExist)
+}
+
 func taskEvidence(ctx context.Context, path, projectID string) dbTasks {
 	ev := dbTasks{DBPath: path}
 	counts, err := storage.TaskCountsByProject(ctx, path)
@@ -137,13 +151,22 @@ func planAdoptLocal(ctx context.Context, registry *storage.SQLiteStorage, only m
 				ProjectID: r.ProjectID, LocalDB: dbPath, DBPath: r.DBPath, row: r,
 				Evidence: []dbTasks{taskEvidence(ctx, r.DBPath, r.ProjectID)},
 			}
+			localGone := fileMissing(r.DBPath)
 			switch regPath, ok := known[r.ProjectID]; {
+			case !ok && localGone:
+				v.Status = adoptStale
+				v.Reason = reasonDBPathMissing
 			case !ok:
 				v.Status = adoptAdopted
 				known[r.ProjectID] = r.DBPath
 			case sameDatabase(regPath, r.DBPath):
 				v.Status = adoptDuplicate
 				v.RegistryDBPath = regPath
+			case localGone && !fileMissing(regPath):
+				v.Status = adoptStale
+				v.Reason = reasonDBPathMissing
+				v.RegistryDBPath = regPath
+				v.Evidence = append(v.Evidence, taskEvidence(ctx, regPath, r.ProjectID))
 			default:
 				v.Status = adoptConflict
 				v.RegistryDBPath = regPath
@@ -239,6 +262,9 @@ func renderAdoptReport(cmd *cobra.Command, rep adoptReport) {
 	w := cmd.OutOrStdout()
 	for _, v := range rep.Rows {
 		verb := strings.ReplaceAll(v.Status, "_", " ")
+		if v.Status == adoptStale {
+			verb = "removed (stale)"
+		}
 		if !v.Applied && v.Status != adoptConflict {
 			verb = "would be " + verb
 		}
@@ -251,6 +277,9 @@ func renderAdoptReport(cmd *cobra.Command, rep adoptReport) {
 			}
 			_, _ = fmt.Fprintf(w, "    %4d tasks  %s%s\n", e.Tasks, e.DBPath, note)
 		}
+		if v.Reason != "" {
+			_, _ = fmt.Fprintf(w, "    reason: %s\n", v.Reason)
+		}
 		if v.Status == adoptConflict {
 			_, _ = fmt.Fprintf(w, "    registry names %s; left alone: decide with 'tlc project update'\n", v.RegistryDBPath)
 		}
@@ -259,7 +288,7 @@ func renderAdoptReport(cmd *cobra.Command, rep adoptReport) {
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", msg)
 	}
 	var parts []string
-	for _, st := range []string{adoptAdopted, adoptDuplicate, adoptConflict} {
+	for _, st := range []string{adoptAdopted, adoptDuplicate, adoptStale, adoptConflict} {
 		if n := rep.Summary[st]; n > 0 {
 			parts = append(parts, fmt.Sprintf("%d %s", n, strings.ReplaceAll(st, "_", " ")))
 		}
@@ -269,7 +298,7 @@ func renderAdoptReport(cmd *cobra.Command, rep adoptReport) {
 		return
 	}
 	_, _ = fmt.Fprintf(w, "%d stray row(s) for registry %s: %s\n", len(rep.Rows), rep.Registry, strings.Join(parts, ", "))
-	if rep.DryRun && (rep.Summary[adoptAdopted]+rep.Summary[adoptDuplicate]) > 0 {
+	if rep.DryRun && (rep.Summary[adoptAdopted]+rep.Summary[adoptDuplicate]+rep.Summary[adoptStale]) > 0 {
 		_, _ = fmt.Fprintln(w, "Nothing changed: re-run with --yes (and without --dry-run) to apply.")
 	}
 }
