@@ -327,7 +327,7 @@ func checkProjectIDSet(fix bool) checkResult {
 }
 
 func checkDBPathWritable(fix bool) checkResult {
-	dbPath := viper.GetString("storage.db_path")
+	dbPath := storageDBPath()
 	if dbPath == "" {
 		dbPath = filepath.Join(config.UserDataDir(), dbFileName())
 	}

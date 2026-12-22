@@ -849,6 +849,7 @@ func exitCodeFor(err error) int {
 func initConfig() {
 	setDefaults()
 	pendingConfigErr = nil
+	projectDBPathRaw, projectDBPathRoot = "", ""
 
 	// Enable AutomaticEnv early so TLC_-prefixed env vars feed every
 	// viper.Get call below, including TLC_CONFIG (documented in
@@ -955,6 +956,7 @@ func initConfig() {
 				curr, resolveProjectConfigBoundary(curr), mode,
 			)
 			pendingConfigErr = cfgErr
+			recordProjectDBPath(configs)
 			// Merge them in order from root-most to closest
 			// so that closer files overwrite further ones.
 			for i := len(configs) - 1; i >= 0; i-- {
@@ -1103,6 +1105,13 @@ func findAllConfigs(startDir, stopDir string) []string {
 }
 
 func findAllConfigsForMode(startDir, stopDir string, mode config.EntryMode) []string {
+	return walkConfigs(startDir, stopDir, mode, false)
+}
+
+// walkConfigs collects the config files of mode from startDir up to
+// stopDir, closest first. With standaloneFallback, a hop-mode walk loads
+// a directory's standalone config when that directory has no hop config.
+func walkConfigs(startDir, stopDir string, mode config.EntryMode, standaloneFallback bool) []string {
 	var configs []string
 	curr := normalizeConfigPath(startDir)
 	stopDir = normalizeConfigPath(stopDir)
@@ -1110,21 +1119,17 @@ func findAllConfigsForMode(startDir, stopDir string, mode config.EntryMode) []st
 		return configs
 	}
 
-	flatFile := config.LocalConfigFile(mode)
-	dirConfig := filepath.Join(config.LocalConfigDir(mode), "config.yaml")
-
 	for {
-		// Check for flat config (e.g. .tlc.yaml or .hop/tlc.yaml)
-		flat := filepath.Join(curr, flatFile)
-		if _, err := os.Stat(flat); err == nil {
-			configs = append(configs, flat)
+		found := localConfigsAt(curr, mode)
+		if len(found) == 0 && standaloneFallback && mode == config.ModeHop {
+			// Hop mode is inherited from any ancestor's hop config, so it
+			// says nothing about the layout of a project nested below
+			// that ancestor. A directory with no hop config but a
+			// standalone one is a standalone project; skipping it would
+			// drop its project.id and storage.db_path for the hub's.
+			found = localConfigsAt(curr, config.ModeStandalone)
 		}
-
-		// Check for dir config (e.g. .tlc/config.yaml or .hop/tlc/config.yaml)
-		dir := filepath.Join(curr, dirConfig)
-		if _, err := os.Stat(dir); err == nil {
-			configs = append(configs, dir)
-		}
+		configs = append(configs, found...)
 
 		if stopDir != "" && curr == stopDir {
 			break
@@ -1138,6 +1143,22 @@ func findAllConfigsForMode(startDir, stopDir string, mode config.EntryMode) []st
 		curr = parent
 	}
 	return configs
+}
+
+// localConfigsAt returns the config files of mode that exist directly
+// under dir: the flat file (.tlc.yaml or .hop/tlc.yaml) then the
+// directory form (.tlc/config.yaml or .hop/tlc/config.yaml).
+func localConfigsAt(dir string, mode config.EntryMode) []string {
+	var found []string
+	for _, p := range []string{
+		filepath.Join(dir, config.LocalConfigFile(mode)),
+		filepath.Join(dir, config.LocalConfigDir(mode), "config.yaml"),
+	} {
+		if _, err := os.Stat(p); err == nil {
+			found = append(found, p)
+		}
+	}
+	return found
 }
 
 func setupLogging() {
@@ -1250,7 +1271,7 @@ func getStorageRaw() (*storage.SQLiteStorage, error) {
 		return nil, fmt.Errorf("unsupported storage backend: %s", backend)
 	}
 
-	dbPath := viper.GetString("storage.db_path")
+	dbPath := storageDBPath()
 	if dbPath == "" {
 		dbPath = filepath.Join(config.UserDataDir(), dbFileName())
 	}

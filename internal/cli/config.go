@@ -56,7 +56,7 @@ defaults).`,
 		sort.Strings(keys)
 
 		for _, key := range keys {
-			fmt.Printf("%s: %v\n", key, viper.Get(key))
+			fmt.Printf("%s: %v\n", key, displayConfigValue(key))
 		}
 		return nil
 	},
@@ -77,7 +77,7 @@ Unset keys exit non-zero with an error message.`,
 		if !viper.IsSet(key) {
 			return fmt.Errorf("key %s not set", key)
 		}
-		fmt.Println(viper.Get(key))
+		fmt.Println(displayConfigValue(key))
 		return nil
 	},
 }
