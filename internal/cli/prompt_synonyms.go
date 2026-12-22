@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/spf13/viper"
 	"gopkg.in/yaml.v3"
 )
 
@@ -38,7 +37,7 @@ var defaultSynonyms = map[string]PromptSynonym{
 }
 
 func synonymsPath() string {
-	dbPath := viper.GetString("storage.db_path")
+	dbPath := storageDBPath()
 	if dbPath == "" {
 		return ""
 	}

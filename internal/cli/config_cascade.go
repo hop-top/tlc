@@ -23,19 +23,16 @@ var pendingConfigErr error
 // (a hub mirroring .tlc/config.yaml into .hop/tlc/config.yaml) loads the
 // mode's copy and is logged at debug level only.
 //
-// In hop mode with no hop config anywhere on the walk, the standalone
-// layout is loaded instead. Hop mode can be forced (TLC_MODE=hop) or
-// inherited, and a project whose only config is .tlc/ must keep reading
-// its own store rather than silently falling through to the global one.
+// In hop mode a directory with no hop config but a standalone one loads
+// the standalone file. Hop mode can be forced
+// (TLC_MODE=hop) or inherited from a hub above, and a project whose only
+// config is .tlc/ must keep reading its own store rather than silently
+// falling through to the hub's or the global one.
 func resolveProjectConfigs(startDir, stopDir string, mode config.EntryMode) ([]string, error) {
 	if err := checkConfigConflicts(startDir, stopDir); err != nil {
 		return nil, err
 	}
-	configs := findAllConfigsForMode(startDir, stopDir, mode)
-	if mode == config.ModeHop && len(configs) == 0 {
-		configs = findAllConfigsForMode(startDir, stopDir, config.ModeStandalone)
-	}
-	return configs, nil
+	return walkConfigs(startDir, stopDir, mode, true), nil
 }
 
 // checkConfigConflicts runs config.CheckConfigConflict on each directory

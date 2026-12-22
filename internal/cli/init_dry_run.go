@@ -251,7 +251,7 @@ func resolvedInitDBPath(cwd, flagPath, configFile string) string {
 // storage.db_path, else the global data dir (getStorageRaw's rule). The
 // project registry is separate and always global (registryDBPath).
 func taskDatabasePath() string {
-	if p := viper.GetString("storage.db_path"); p != "" {
+	if p := storageDBPath(); p != "" {
 		return p
 	}
 	return filepath.Join(config.UserDataDir(), dbFileName())
