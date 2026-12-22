@@ -328,7 +328,8 @@ registry.
 A task database written before this may still hold `projects` rows. They are not read and not
 merged. When a command opens the registry from such a project it warns on stderr, naming the
 rows the registry lacks and the rows it records with another database; reconcile them with
-`tlc project list`, `tlc project register` and `tlc project update`.
+`tlc project repair --adopt-local` (below) or by hand with `tlc project list`,
+`tlc project register` and `tlc project update`.
 
 ## Registry Maintenance
 
@@ -363,6 +364,30 @@ per database as evidence:
 Databases are opened read-only and never created. Without `--yes`, or with `--dry-run`,
 repair only reports. A cross-project reference that fails with "task not found in project"
 for a project whose tasks exist usually means a `mismatch` row.
+
+### Folding stray rows into the registry
+
+```bash
+tlc project repair --adopt-local            # report only
+tlc project repair --adopt-local --yes      # apply; --dry-run wins over --yes
+```
+
+Scans the current project's task database and every database a registry row names for
+`projects` rows. Rows are never read from a task database otherwise; this is the one way to move
+them. `--format json|yaml` gives the same report shape as plain `repair` (`dry_run`, `registry`,
+`summary`, `rows`, each row with `evidence` task counts and `applied`).
+
+| Verdict | Meaning | `--yes` |
+|---------|---------|---------|
+| `adopted` | the registry lacks the id | copies the row in, `db_path` made absolute (a relative path is read against the directory of the database holding the row), deletes the local row |
+| `duplicate_removed` | the registry holds the id with the same database | deletes the local row |
+| `conflict` | the registry holds the id with another database | nothing; both paths and the task count in each are shown; settle it with `tlc project update` |
+
+Each task database is written in one step with the registry: both transactions open before
+either commits, and a failure rolls both back. The registry commits first, so an interruption
+between the two commits leaves a row in both places, which a re-run removes as a duplicate.
+Only `projects` rows move, never tasks. Once a database has no stray rows left, the warning stops
+for it.
 
 ### Cross-project references and stale rows
 
