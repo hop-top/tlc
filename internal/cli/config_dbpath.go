@@ -13,10 +13,7 @@ import (
 // the project root: the directory holding .tlc/ (standalone) or .hop/
 // (hop hub), or the directory of a flat .tlc.yaml. It does not mean
 // "relative to wherever the command was run": the same config must open
-// the same database from the root, from a subdirectory and with -C. The
-// default `.tlc/db.sqlite` only makes sense read that way, and the
-// config-conflict check and the cross-project resolver already read it
-// that way.
+// the same database from the root, from a subdirectory and with -C.
 //
 // The anchor is kept beside viper rather than written into it: viper's
 // merged settings are what `config set` writes back to disk, and an
@@ -26,13 +23,15 @@ import (
 var (
 	projectDBPathRaw  string // storage.db_path exactly as the closest project config wrote it
 	projectDBPathRoot string // project root that config anchors it at
+	// dbPathOverridden is set when a `-c storage.db_path=...` override is
+	// in force; the project config is then not the source of the value.
+	dbPathOverridden bool
 )
 
 // recordProjectDBPath remembers the closest project config that sets
 // storage.db_path. configs is closest first, as resolveProjectConfigs
 // returns it. Called on every initConfig so a previous run never leaks.
 func recordProjectDBPath(configs []string) {
-	projectDBPathRaw, projectDBPathRoot = "", ""
 	for _, path := range configs {
 		raw := readConfigFileDBPath(path)
 		if raw == "" {
@@ -82,6 +81,12 @@ func readConfigFileDBPath(path string) string {
 // closest project config set, anchoring it at that project's root. Any
 // other value is returned unchanged.
 func resolveStorageDBPath(p string) string {
+	// The environment and -c key=value beat the project config; a value
+	// from either keeps its working-directory meaning even when it spells
+	// the same string as the config's.
+	if os.Getenv("TLC_STORAGE_DB_PATH") != "" || dbPathOverridden {
+		return p
+	}
 	if p == "" || filepath.IsAbs(p) || projectDBPathRoot == "" || p != projectDBPathRaw {
 		return p
 	}

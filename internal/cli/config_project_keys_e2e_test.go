@@ -265,6 +265,22 @@ func TestProjectKeysPrecedence(t *testing.T) {
 			t.Errorf("db_path = %q, want the override verbatim", got)
 		}
 	})
+	t.Run("same relative string from env or -c is not anchored", func(t *testing.T) {
+		relRoot, relHome := projTree(t)
+		writeLayerConfig(t, filepath.Join(relRoot, ".tlc", "config.yaml"), projCfg("acme/same", ".tlc/db.sqlite"))
+		sub := filepath.Join(relRoot, "s")
+		if err := os.MkdirAll(sub, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		env := projEnv(t, relHome, "TLC_STORAGE_DB_PATH=.tlc/db.sqlite")
+		if got := cfgGet(t, bin, sub, env, "storage.db_path"); got != ".tlc/db.sqlite" {
+			t.Errorf("env: db_path = %q, want the value verbatim", got)
+		}
+		env = projEnv(t, relHome)
+		if got := cfgGet(t, bin, sub, env, "storage.db_path", "-c", "storage.db_path=.tlc/db.sqlite"); got != ".tlc/db.sqlite" {
+			t.Errorf("-c: db_path = %q, want the value verbatim", got)
+		}
+	})
 	t.Run("user config when no project config", func(t *testing.T) {
 		env := projEnv(t, home)
 		other := filepath.Join(home, "elsewhere")
