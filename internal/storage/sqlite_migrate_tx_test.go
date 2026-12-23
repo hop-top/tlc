@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -220,18 +222,6 @@ func TestMigrateTx_BackupStillTaken(t *testing.T) {
 
 func TestMigrateTx_ConcurrentFreshOpen(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "db.sqlite")
-	// Switch the file to WAL first: the pre-existing "PRAGMA journal_mode"
-	// at open runs before busy_timeout is set, so racing it is a separate
-	// concern from migration. Schema stays empty.
-	pre, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pre.ExecContext(context.Background(), "PRAGMA journal_mode = WAL"); err != nil {
-		t.Fatal(err)
-	}
-	pre.Close()
-
 	const n = 4
 	var wg sync.WaitGroup
 	errs := make([]error, n)
@@ -242,15 +232,7 @@ func TestMigrateTx_ConcurrentFreshOpen(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			<-start
-			// The PRAGMAs at open run before busy_timeout is set, so a
-			// racing opener can get SQLITE_BUSY there. That predates
-			// migration; retry only that error, never a migration one.
-			for try := 0; try < 20; try++ {
-				stores[i], errs[i] = NewSQLiteStorage(path)
-				if errs[i] == nil || !strings.Contains(errs[i].Error(), "enable WAL mode") {
-					return
-				}
-			}
+			stores[i], errs[i] = NewSQLiteStorage(path)
 		}(i)
 	}
 	close(start)
@@ -403,5 +385,106 @@ func TestMigrateTx_NoFKCheckWhenNothingPending(t *testing.T) {
 	defer s.Close()
 	if strings.Contains(buf.String(), "foreign_key_check") {
 		t.Fatalf("check must not run when nothing migrated:\n%s", buf.String())
+	}
+}
+
+// walProbe wraps a *sql.DB, counting WAL switches and optionally injecting
+// errors into them.
+type walProbe struct {
+	*sql.DB
+	switches int
+	failWith func(call int) error
+}
+
+func (p *walProbe) ExecContext(ctx context.Context, q string, args ...any) (sql.Result, error) {
+	if strings.Contains(q, "journal_mode = WAL") {
+		p.switches++
+		if p.failWith != nil {
+			if err := p.failWith(p.switches); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return p.DB.ExecContext(ctx, q, args...)
+}
+
+func openRaw(t *testing.T, path string) *sql.DB {
+	t.Helper()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	return db
+}
+
+func TestEnableWAL_SkipsSwitchWhenAlreadyWAL(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db.sqlite")
+	if _, err := openRaw(t, path).ExecContext(context.Background(), "PRAGMA journal_mode = WAL"); err != nil {
+		t.Fatal(err)
+	}
+	p := &walProbe{DB: openRaw(t, path)}
+	if err := enableWAL(context.Background(), p, time.Second, time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if p.switches != 0 {
+		t.Fatalf("switch ran %d times on a WAL database, want 0", p.switches)
+	}
+}
+
+func TestEnableWAL_SwitchesWhenNotWAL(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db.sqlite")
+	p := &walProbe{DB: openRaw(t, path)}
+	if err := enableWAL(context.Background(), p, time.Second, time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if p.switches != 1 {
+		t.Fatalf("switches = %d, want 1", p.switches)
+	}
+	var mode string
+	if err := p.QueryRowContext(context.Background(), "PRAGMA journal_mode").Scan(&mode); err != nil || mode != "wal" {
+		t.Fatalf("journal_mode = %q, %v", mode, err)
+	}
+}
+
+func TestEnableWAL_RetriesBusyThenSucceeds(t *testing.T) {
+	p := &walProbe{DB: openRaw(t, filepath.Join(t.TempDir(), "db.sqlite"))}
+	p.failWith = func(call int) error {
+		if call < 3 {
+			return errors.New("database is locked (5) (SQLITE_BUSY)")
+		}
+		return nil
+	}
+	if err := enableWAL(context.Background(), p, time.Second, time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if p.switches != 3 {
+		t.Fatalf("switches = %d, want 3", p.switches)
+	}
+}
+
+func TestEnableWAL_BusyBoundedThenWrapsOriginal(t *testing.T) {
+	p := &walProbe{DB: openRaw(t, filepath.Join(t.TempDir(), "db.sqlite"))}
+	busy := errors.New("database is locked (5) (SQLITE_BUSY)")
+	p.failWith = func(int) error { return busy }
+	err := enableWAL(context.Background(), p, 50*time.Millisecond, 10*time.Millisecond)
+	if !errors.Is(err, busy) {
+		t.Fatalf("err = %v, want it to wrap the original", err)
+	}
+	if p.switches < 2 || p.switches > 10 {
+		t.Fatalf("switches = %d, want a bounded number of retries", p.switches)
+	}
+}
+
+func TestEnableWAL_NonBusyErrorNotRetried(t *testing.T) {
+	p := &walProbe{DB: openRaw(t, filepath.Join(t.TempDir(), "db.sqlite"))}
+	boom := errors.New("disk I/O error")
+	p.failWith = func(int) error { return boom }
+	err := enableWAL(context.Background(), p, time.Second, time.Millisecond)
+	if !errors.Is(err, boom) {
+		t.Fatalf("err = %v, want wrapped %v", err, boom)
+	}
+	if p.switches != 1 {
+		t.Fatalf("switches = %d, want 1 (no retry)", p.switches)
 	}
 }

@@ -85,12 +85,13 @@ func NewSQLiteStorage(path string) (*SQLiteStorage, error) {
 		return nil, fmt.Errorf("failed to enable foreign keys: %w", err)
 	}
 
-	// Enable WAL mode and set busy timeout for better concurrency
-	if _, err := db.ExecContext(context.Background(), "PRAGMA journal_mode = WAL;"); err != nil {
-		return nil, fmt.Errorf("failed to enable WAL mode: %w", err)
-	}
+	// Busy timeout first so every later statement waits on a lock; then WAL
+	// mode for better concurrency.
 	if _, err := db.ExecContext(context.Background(), "PRAGMA busy_timeout = 5000;"); err != nil {
 		return nil, fmt.Errorf("failed to set busy timeout: %w", err)
+	}
+	if err := enableWAL(context.Background(), db, walSwitchTimeout, walSwitchInterval); err != nil {
+		return nil, err
 	}
 
 	s := &SQLiteStorage{db: db, dbPath: path}
@@ -119,6 +120,51 @@ func ctxOrBackground(ctx context.Context) context.Context {
 		return context.Background()
 	}
 	return ctx
+}
+
+const (
+	// walSwitchTimeout bounds retries of the first-open WAL switch: SQLite
+	// returns BUSY there without consulting busy_timeout when racing opens
+	// would deadlock, so only a short retry resolves it.
+	walSwitchTimeout = 2 * time.Second
+	// walSwitchInterval is the backoff between those retries.
+	walSwitchInterval = 10 * time.Millisecond
+)
+
+// walDB is the slice of *sql.DB enableWAL needs (a seam for tests).
+type walDB interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// enableWAL puts the database in WAL mode. WAL is persistent, so an
+// already-WAL database skips the switch. The switch itself is retried on
+// SQLITE_BUSY / "database is locked" only, for at most timeout; any other
+// error fails at once.
+func enableWAL(ctx context.Context, db walDB, timeout, interval time.Duration) error {
+	var mode string
+	if err := db.QueryRowContext(ctx, "PRAGMA journal_mode;").Scan(&mode); err != nil {
+		return fmt.Errorf("failed to read journal mode: %w", err)
+	}
+	if strings.EqualFold(mode, "wal") {
+		return nil
+	}
+	deadline := time.Now().Add(timeout)
+	for {
+		_, err := db.ExecContext(ctx, "PRAGMA journal_mode = WAL;")
+		if err == nil {
+			return nil
+		}
+		if !isBusy(err) || !time.Now().Add(interval).Before(deadline) {
+			return fmt.Errorf("failed to enable WAL mode: %w", err)
+		}
+		time.Sleep(interval)
+	}
+}
+
+func isBusy(err error) bool {
+	msg := err.Error()
+	return strings.Contains(msg, "SQLITE_BUSY") || strings.Contains(msg, "database is locked")
 }
 
 func (s *SQLiteStorage) withWriteTransaction(ctx context.Context, fn func(*sql.Tx) error) error {
