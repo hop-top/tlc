@@ -775,21 +775,26 @@ func warnForeignKeyViolations(ctx context.Context, conn *sql.Conn) {
 	}
 	defer rows.Close()
 	counts := map[string]int{}
+	note := ""
 	for rows.Next() {
 		var table, parent string
 		var rowid sql.NullInt64
 		var fkid int
 		if err := rows.Scan(&table, &rowid, &parent, &fkid); err != nil {
-			log.Printf("warning: foreign_key_check scan failed: %v", err)
-			return
+			note = fmt.Sprintf(" (incomplete: scan failed: %v)", err)
+			break
 		}
 		counts[table]++
 	}
-	if err := rows.Err(); err != nil {
-		log.Printf("warning: foreign_key_check failed: %v", err)
-		return
+	if note == "" {
+		if err := rows.Err(); err != nil {
+			note = fmt.Sprintf(" (incomplete: %v)", err)
+		}
 	}
 	if len(counts) == 0 {
+		if note != "" {
+			log.Printf("warning: foreign_key_check failed%s", note)
+		}
 		return
 	}
 	tables := make([]string, 0, len(counts))
@@ -801,7 +806,7 @@ func warnForeignKeyViolations(ctx context.Context, conn *sql.Conn) {
 	for _, t := range tables {
 		parts = append(parts, fmt.Sprintf("%s=%d", t, counts[t]))
 	}
-	log.Printf("warning: foreign_key_check after migration found violating rows (table=count): %s", strings.Join(parts, ", "))
+	log.Printf("warning: foreign_key_check after migration found violating rows (table=count): %s%s", strings.Join(parts, ", "), note)
 }
 
 // runPendingInTx applies pending migrations inside BEGIN IMMEDIATE ..

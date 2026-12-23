@@ -14,7 +14,7 @@ import (
 
 	"hop.top/kit/go/core/util"
 	"hop.top/tlc/internal/core"
-	_ "modernc.org/sqlite"
+	sqlite "modernc.org/sqlite"
 )
 
 // parseRFC3339 parses an RFC3339 timestamp string, returning an error
@@ -123,12 +123,19 @@ func ctxOrBackground(ctx context.Context) context.Context {
 }
 
 const (
-	// walSwitchTimeout bounds retries of the first-open WAL switch: SQLite
-	// returns BUSY there without consulting busy_timeout when racing opens
-	// would deadlock, so only a short retry resolves it.
+	// walSwitchTimeout caps the time spent BETWEEN retries of the first-open
+	// WAL switch. SQLite returns BUSY there without consulting busy_timeout
+	// when racing opens would deadlock, so a short retry resolves it. When
+	// it does wait, each attempt can block up to busy_timeout (5 s) on top,
+	// so the true worst case is walSwitchTimeout plus one busy_timeout.
 	walSwitchTimeout = 2 * time.Second
 	// walSwitchInterval is the backoff between those retries.
 	walSwitchInterval = 10 * time.Millisecond
+
+	// SQLite primary result codes treated as retryable (extended codes
+	// carry the primary code in the low byte).
+	sqliteBusy   = 5
+	sqliteLocked = 6
 )
 
 // walDB is the slice of *sql.DB enableWAL needs (a seam for tests).
@@ -139,8 +146,8 @@ type walDB interface {
 
 // enableWAL puts the database in WAL mode. WAL is persistent, so an
 // already-WAL database skips the switch. The switch itself is retried on
-// SQLITE_BUSY / "database is locked" only, for at most timeout; any other
-// error fails at once.
+// SQLITE_BUSY / SQLITE_LOCKED only (see walSwitchTimeout for the bound);
+// any other error fails at once. The backoff honors ctx.
 func enableWAL(ctx context.Context, db walDB, timeout, interval time.Duration) error {
 	var mode string
 	if err := db.QueryRowContext(ctx, "PRAGMA journal_mode;").Scan(&mode); err != nil {
@@ -158,13 +165,28 @@ func enableWAL(ctx context.Context, db walDB, timeout, interval time.Duration) e
 		if !isBusy(err) || !time.Now().Add(interval).Before(deadline) {
 			return fmt.Errorf("failed to enable WAL mode: %w", err)
 		}
-		time.Sleep(interval)
+		timer := time.NewTimer(interval)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return fmt.Errorf("failed to enable WAL mode: %w", errors.Join(err, ctx.Err()))
+		case <-timer.C:
+		}
 	}
 }
 
+// isBusy reports whether err is the driver's SQLITE_BUSY or SQLITE_LOCKED,
+// extended codes included.
 func isBusy(err error) bool {
-	msg := err.Error()
-	return strings.Contains(msg, "SQLITE_BUSY") || strings.Contains(msg, "database is locked")
+	var se *sqlite.Error
+	if !errors.As(err, &se) {
+		return false
+	}
+	switch se.Code() & 0xff {
+	case sqliteBusy, sqliteLocked:
+		return true
+	}
+	return false
 }
 
 func (s *SQLiteStorage) withWriteTransaction(ctx context.Context, fn func(*sql.Tx) error) error {
