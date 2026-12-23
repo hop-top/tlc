@@ -12,6 +12,7 @@ import (
 )
 
 func TestTrackCreateStructuredFormats(t *testing.T) {
+	t.Parallel()
 	for _, format := range []string{"json", "yaml"} {
 		t.Run(format+"/real", func(t *testing.T) {
 			bin, home, env := statusVocabFixture(t, customStatusConfig)
@@ -109,6 +110,7 @@ func TestTrackCreateStructuredFormats(t *testing.T) {
 }
 
 func TestTrackCreateHumanOutputUnchanged(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 	got := runTLCStdout(t, bin, home, env, "track", "create", "plain track", "--type", "fix")
 	for _, want := range []string{"Created track ", ": plain track\n", "  Type:   fix\n", "\nScaffolded:\n", "\nNext steps:\n"} {

@@ -73,6 +73,7 @@ func strayEntries(t *testing.T, root string, allowed map[string]bool) []string {
 // An absolute task.todo_file must be written at the path it names, and
 // must not mirror its directory chain inside the project config dir.
 func TestAbsoluteTodoFileNotNestedUnderConfigDir(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	// A deliberately deep absolute path: the defect reproduces the WHOLE
 	// chain under the config dir, so the first stray component is the
@@ -124,6 +125,7 @@ func TestAbsoluteTodoFileNotNestedUnderConfigDir(t *testing.T) {
 // is the documented project-local form and must keep landing next to the
 // config that named it.
 func TestRelativeTodoFileStillResolvesAgainstConfigDir(t *testing.T) {
+	t.Parallel()
 	bin, proj, env := absTodoFixture(t, "todo.txt")
 	runTLCOK(t, bin, proj, env, "task", "create", "relative path probe")
 
@@ -141,6 +143,7 @@ func TestRelativeTodoFileStillResolvesAgainstConfigDir(t *testing.T) {
 // subdirectory form, which is the case a naive filepath.IsAbs check
 // could not have broken but a "use the base name" fix would.
 func TestRelativeSubdirTodoFileResolvesAgainstConfigDir(t *testing.T) {
+	t.Parallel()
 	bin, proj, env := absTodoFixture(t, filepath.Join("notes", "todo.md"))
 	runTLCOK(t, bin, proj, env, "task", "create", "subdir path probe")
 

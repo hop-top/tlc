@@ -154,6 +154,7 @@ func readConfigProjectID(t *testing.T, cfgPath string) string {
 }
 
 func TestInitDryRun_FreshDirWritesNothing(t *testing.T) {
+	t.Parallel()
 	f := newInitDryRunFixture(t)
 	before := treeSnapshot(t, f.home)
 
@@ -189,6 +190,7 @@ func TestInitDryRun_FreshDirWritesNothing(t *testing.T) {
 }
 
 func TestInitDryRun_FlagsReflectedNothingWritten(t *testing.T) {
+	t.Parallel()
 	f := newInitDryRunFixture(t)
 	before := treeSnapshot(t, f.home)
 
@@ -205,6 +207,7 @@ func TestInitDryRun_FlagsReflectedNothingWritten(t *testing.T) {
 }
 
 func TestInitDryRun_ExistingConfigSameFailure(t *testing.T) {
+	t.Parallel()
 	f := newInitDryRunFixture(t)
 	if out, code := f.run(t, "init"); code != 0 {
 		t.Fatalf("setup init exit %d:\n%s", code, out)
@@ -226,6 +229,7 @@ func TestInitDryRun_ExistingConfigSameFailure(t *testing.T) {
 }
 
 func TestInitDryRun_ForceOverwriteLeavesFileAlone(t *testing.T) {
+	t.Parallel()
 	f := newInitDryRunFixture(t)
 	if out, code := f.run(t, "init"); code != 0 {
 		t.Fatalf("setup init exit %d:\n%s", code, out)
@@ -247,6 +251,7 @@ func TestInitDryRun_ForceOverwriteLeavesFileAlone(t *testing.T) {
 }
 
 func TestInitDryRun_GitIgnoreUntouched(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		existing *string
@@ -281,6 +286,7 @@ func TestInitDryRun_GitIgnoreUntouched(t *testing.T) {
 func ptr[T any](v T) *T { return &v }
 
 func TestInitDryRun_RegistryRowUntouched(t *testing.T) {
+	t.Parallel()
 	f := newInitDryRunFixture(t)
 
 	// Fresh registry: the dry run must not create the row (or the file).
@@ -338,6 +344,7 @@ func registryRow(t *testing.T, dbPath, id string) string {
 }
 
 func TestInitDryRun_DuplicateIDNoPrompt(t *testing.T) {
+	t.Parallel()
 	f := newInitDryRunFixture(t)
 	if out, code := f.run(t, "init"); code != 0 {
 		t.Fatalf("setup init exit %d:\n%s", code, out)
@@ -373,6 +380,7 @@ func TestInitDryRun_DuplicateIDNoPrompt(t *testing.T) {
 }
 
 func TestInitDryRun_StructuredFormat(t *testing.T) {
+	t.Parallel()
 	f := newInitDryRunFixture(t)
 	before := treeSnapshot(t, f.home)
 
@@ -415,6 +423,7 @@ func storageLine(t *testing.T, out string) string {
 // as such. No database is pinned through the environment here: the pin
 // would hide the very resolution under test.
 func TestInitDryRun_ForceDroppedDBPath(t *testing.T) {
+	t.Parallel()
 	f := newInitDryRunFixture(t)
 	env := make([]string, 0, len(f.env))
 	for _, e := range f.env {

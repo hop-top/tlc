@@ -27,6 +27,7 @@ func showTaskMeta(t *testing.T, bin, home string, env []string, id string) map[s
 }
 
 func TestTaskMetaCLI_CreateWithMeta(t *testing.T) {
+	t.Parallel()
 	bin, home, env := effortVocabFixture(t, defaultEffortConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "with meta",
@@ -38,6 +39,7 @@ func TestTaskMetaCLI_CreateWithMeta(t *testing.T) {
 }
 
 func TestTaskMetaCLI_CreateKeepsInternalKeys(t *testing.T) {
+	t.Parallel()
 	bin, home, env := effortVocabFixture(t, defaultEffortConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "a", "--eva", "check")
@@ -50,6 +52,7 @@ func TestTaskMetaCLI_CreateKeepsInternalKeys(t *testing.T) {
 }
 
 func TestTaskMetaCLI_UpdateSetOverwriteUnset(t *testing.T) {
+	t.Parallel()
 	bin, home, env := effortVocabFixture(t, defaultEffortConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "t", "-p", "P1",
@@ -95,6 +98,7 @@ func TestTaskMetaCLI_UpdateSetOverwriteUnset(t *testing.T) {
 }
 
 func TestTaskMetaCLI_UpdateMultipleTasks(t *testing.T) {
+	t.Parallel()
 	bin, home, env := effortVocabFixture(t, defaultEffortConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "one", "--meta", "own=1")
@@ -109,6 +113,7 @@ func TestTaskMetaCLI_UpdateMultipleTasks(t *testing.T) {
 }
 
 func TestTaskMetaCLI_ReservedKeysRejected(t *testing.T) {
+	t.Parallel()
 	bin, home, env := effortVocabFixture(t, defaultEffortConfig)
 
 	// Rejected on create, and nothing is written.
@@ -155,6 +160,7 @@ func TestTaskMetaCLI_ReservedKeysRejected(t *testing.T) {
 }
 
 func TestTaskMetaCLI_BadInput(t *testing.T) {
+	t.Parallel()
 	bin, home, env := effortVocabFixture(t, defaultEffortConfig)
 
 	if out, code := runTLC(t, bin, home, env, "task", "create", "x", "--meta", "novalue"); code == 0 {

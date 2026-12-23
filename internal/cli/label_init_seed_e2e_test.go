@@ -110,6 +110,7 @@ var goBinaryDomains = []string{
 // closed policy, `label init` records the template's domain values so
 // the config says what was seeded.
 func TestLabelInitSeedsDomainsIntoConfig(t *testing.T) {
+	t.Parallel()
 	bin, home, cfgPath, env := seedFixture(t, closedTagPolicyConfig)
 
 	out := runTLCOK(t, bin, home, env, "label", "init", "--type", "go-binary")
@@ -127,6 +128,7 @@ func TestLabelInitSeedsDomainsIntoConfig(t *testing.T) {
 // that mutates a config file the user did not name must say which file,
 // or the user has no way to find or undo the change.
 func TestLabelInitReportsWhereItWrote(t *testing.T) {
+	t.Parallel()
 	bin, home, cfgPath, env := seedFixture(t, closedTagPolicyConfig)
 
 	out := runTLCOK(t, bin, home, env, "label", "init", "--type", "go-binary")
@@ -143,6 +145,7 @@ func TestLabelInitReportsWhereItWrote(t *testing.T) {
 // annotation promises. A second run must converge, not append a second
 // copy of every domain.
 func TestLabelInitSeedIsIdempotent(t *testing.T) {
+	t.Parallel()
 	bin, home, cfgPath, env := seedFixture(t, closedTagPolicyConfig)
 
 	runTLCOK(t, bin, home, env, "label", "init", "--type", "go-binary")
@@ -171,6 +174,7 @@ func TestLabelInitSeedIsIdempotent(t *testing.T) {
 // the user wrote must survive, and a domain they had already listed must
 // not be duplicated by the seeding.
 func TestLabelInitPreservesExistingAllowed(t *testing.T) {
+	t.Parallel()
 	bin, home, cfgPath, env := seedFixture(t, closedTagPolicyWithAllowedConfig)
 
 	runTLCOK(t, bin, home, env, "label", "init", "--type", "go-binary")
@@ -203,6 +207,7 @@ func TestLabelInitPreservesExistingAllowed(t *testing.T) {
 // projects seeded from the same template produce the same file and a
 // re-seed produces no spurious diff.
 func TestLabelInitSeedingIsDeterministic(t *testing.T) {
+	t.Parallel()
 	binA, homeA, cfgA, envA := seedFixture(t, closedTagPolicyConfig)
 	runTLCOK(t, binA, homeA, envA, "label", "init", "--type", "go-binary")
 
@@ -224,6 +229,7 @@ func TestLabelInitSeedingIsDeterministic(t *testing.T) {
 // an open-policy config would mutate a file to no effect — surprising on
 // a command the user reached for its listing.
 func TestLabelInitDoesNotSeedUnderOpenPolicy(t *testing.T) {
+	t.Parallel()
 	bin, home, cfgPath, env := seedFixture(t, openTagPolicyConfig)
 
 	before, err := os.ReadFile(cfgPath)
@@ -251,6 +257,7 @@ func TestLabelInitDoesNotSeedUnderOpenPolicy(t *testing.T) {
 // a seeding that wrote nothing at all would still show the typo
 // rejected — for the wrong reason — in its own case.
 func TestSeededDomainAdmittedTypoRejected(t *testing.T) {
+	t.Parallel()
 	bin, home, _, env := seedFixture(t, closedTagPolicyConfig)
 
 	runTLCOK(t, bin, home, env, "label", "init", "--type", "go-binary")
@@ -282,6 +289,7 @@ func TestSeededDomainAdmittedTypoRejected(t *testing.T) {
 // cascade — the resolution a real user gets — rather than from a path
 // the test handed in.
 func TestLabelInitWritesNothingIntoSourceTree(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	dbPath := filepath.Join(home, "tasks.db")

@@ -163,6 +163,7 @@ func showTaskJSON(t *testing.T, bin, home string, env []string, id string) (prio
 // with derivation configured, a task carrying no manual priority gets a
 // derived one per the rules.
 func TestDerivationAssignsPriorityToUntriagedTask(t *testing.T) {
+	t.Parallel()
 	bin, home, env := derivFixture(t, derivationConfig)
 
 	// Created with no -p and with a due date inside the `imminent`
@@ -188,6 +189,7 @@ func TestDerivationAssignsPriorityToUntriagedTask(t *testing.T) {
 // human set must survive a derivation pass that would otherwise change
 // it. Silently overwriting someone's P3 erodes trust in the whole tool.
 func TestManualPrioritySurvivesDerivation(t *testing.T) {
+	t.Parallel()
 	bin, home, env := derivFixture(t, derivationCatchAllConfig)
 
 	// P0 by hand. The only rule in this config is a catch-all naming P3,
@@ -221,6 +223,7 @@ func TestManualPrioritySurvivesDerivation(t *testing.T) {
 // door. `task update -p` is a separate gate from `task create -p`; both
 // must mark provenance or the guard has a hole.
 func TestManualPriorityViaUpdateSurvivesDerivation(t *testing.T) {
+	t.Parallel()
 	bin, home, env := derivFixture(t, derivationCatchAllConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "later triaged")
@@ -242,6 +245,7 @@ func TestManualPriorityViaUpdateSurvivesDerivation(t *testing.T) {
 // TestClearingManualPriorityReturnsToDerivation is acceptance criterion 3:
 // clearing a manual value hands the task back to derivation.
 func TestClearingManualPriorityReturnsToDerivation(t *testing.T) {
+	t.Parallel()
 	bin, home, env := derivFixture(t, derivationCatchAllConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "opt back in", "-p", "P0")
@@ -274,6 +278,7 @@ func TestClearingManualPriorityReturnsToDerivation(t *testing.T) {
 // including the ORDER of the report, which a map-iterating implementation
 // would shuffle even when every individual verdict held.
 func TestDerivationIsDeterministic(t *testing.T) {
+	t.Parallel()
 	bin, home, env := derivFixture(t, derivationConfig)
 
 	// A spread of tasks: one due imminently, one blocking two others, one
@@ -312,6 +317,7 @@ func TestDerivationIsDeterministic(t *testing.T) {
 // is declared first, so P0 is the only defensible answer and P1 would
 // mean precedence came from somewhere other than the config.
 func TestRulePrecedenceIsDeclarationOrder(t *testing.T) {
+	t.Parallel()
 	bin, home, env := derivFixture(t, derivationConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "both conditions", "--due", "in 2 hours")
@@ -328,6 +334,7 @@ func TestRulePrecedenceIsDeclarationOrder(t *testing.T) {
 // TestMidFlightTaskIsSkippedByDefault pins the mid-flight guard: a task
 // someone is actively working must not be re-ranked under them.
 func TestMidFlightTaskIsSkippedByDefault(t *testing.T) {
+	t.Parallel()
 	bin, home, env := derivFixture(t, derivationCatchAllConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "in flight")
@@ -345,6 +352,7 @@ func TestMidFlightTaskIsSkippedByDefault(t *testing.T) {
 // TestIncludeActiveLiftsMidFlightGuard pins the opt-in half: a user who
 // says include_active gets the in-progress task derived.
 func TestIncludeActiveLiftsMidFlightGuard(t *testing.T) {
+	t.Parallel()
 	bin, home, env := derivFixture(t, derivationIncludeActiveConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "in flight")
@@ -358,6 +366,7 @@ func TestIncludeActiveLiftsMidFlightGuard(t *testing.T) {
 
 // TestDryRunWritesNothing pins that the preview is a preview.
 func TestDryRunWritesNothing(t *testing.T) {
+	t.Parallel()
 	bin, home, env := derivFixture(t, derivationCatchAllConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "untouched")
@@ -378,6 +387,7 @@ func TestDryRunWritesNothing(t *testing.T) {
 // -p leaves the priority empty, creating with -p stores it, and the
 // command says there is nothing to do rather than inventing a default.
 func TestNoDerivationConfiguredIsUnchanged(t *testing.T) {
+	t.Parallel()
 	bin, home, env := derivFixture(t, derivationNoRulesConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "no priority")
@@ -404,6 +414,7 @@ func TestNoDerivationConfiguredIsUnchanged(t *testing.T) {
 // and refuse to run, never silently resolved into some subset of rules
 // the tool happened to be able to parse.
 func TestInvalidRuleSetIsReported(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		template string
@@ -451,6 +462,7 @@ func TestInvalidRuleSetIsReported(t *testing.T) {
 // TestReprioritiseNamedTasksOnly pins that arguments narrow the pass:
 // a task nobody named must not be touched.
 func TestReprioritiseNamedTasksOnly(t *testing.T) {
+	t.Parallel()
 	bin, home, env := derivFixture(t, derivationCatchAllConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "named")
@@ -470,6 +482,7 @@ func TestReprioritiseNamedTasksOnly(t *testing.T) {
 // already held would churn UpdatedAt, which feeds staleness and every
 // "recently touched" view.
 func TestDerivationIsIdempotent(t *testing.T) {
+	t.Parallel()
 	bin, home, env := derivFixture(t, derivationCatchAllConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "settle")

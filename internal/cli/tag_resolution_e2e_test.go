@@ -40,6 +40,7 @@ func tagsOf(t *testing.T, bin, home string, env []string) string {
 // TestTagResolvesDisplayAlias is the headline regression: the form the
 // help text tells users to type must work.
 func TestTagResolvesDisplayAlias(t *testing.T) {
+	t.Parallel()
 	bin, home, env := tagResolutionFixture(t)
 
 	runTLCOK(t, bin, home, env, "task", "create", "tag me")
@@ -65,6 +66,7 @@ func TestTagResolvesDisplayAlias(t *testing.T) {
 // read as a request to FILTER by two tags and answered with an empty
 // listing at exit 0 — no error, no write, nothing to notice.
 func TestTagResolvesTypeID(t *testing.T) {
+	t.Parallel()
 	bin, home, env := tagResolutionFixture(t)
 
 	runTLCOK(t, bin, home, env, "task", "create", "tag me by typeid")
@@ -83,6 +85,7 @@ func TestTagResolvesTypeID(t *testing.T) {
 // rather than replacing the row: a task addressed by alias keeps the tags
 // it already had.
 func TestTagMergesWithExistingTags(t *testing.T) {
+	t.Parallel()
 	bin, home, env := tagResolutionFixture(t)
 
 	runTLCOK(t, bin, home, env, "task", "create", "already tagged", "--tag", "existing")
@@ -101,6 +104,7 @@ func TestTagMergesWithExistingTags(t *testing.T) {
 // does not exist has to stay an error, or the fix would have turned a
 // wrong-ID typo into a silent no-op.
 func TestTagUnknownAliasStillFails(t *testing.T) {
+	t.Parallel()
 	bin, home, env := tagResolutionFixture(t)
 
 	runTLCOK(t, bin, home, env, "task", "create", "the only task")
@@ -123,6 +127,7 @@ func TestTagUnknownAliasStillFails(t *testing.T) {
 // plausibly a tag, and routing it to add mode would break filtering on
 // numeric tags to fix a form nothing documents.
 func TestTagFilterModeStillRoutes(t *testing.T) {
+	t.Parallel()
 	bin, home, env := tagResolutionFixture(t)
 
 	runTLCOK(t, bin, home, env, "task", "create", "numeric tag holder", "--tag", "42")
@@ -145,6 +150,7 @@ func TestTagFilterModeStillRoutes(t *testing.T) {
 // Every other task-argument command accepts `t-0001`; `tlc tag` routed it
 // to filter mode and answered "no tasks tagged t-0001" at exit 0.
 func TestTagResolvesLowercaseAlias(t *testing.T) {
+	t.Parallel()
 	bin, home, env := tagResolutionFixture(t)
 
 	runTLCOK(t, bin, home, env, "task", "create", "lowercase ref")

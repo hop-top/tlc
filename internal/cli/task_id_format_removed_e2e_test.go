@@ -63,6 +63,7 @@ task:
 // old default, or set to something that would be unmistakable if it
 // were ever honored.
 func TestRemovedIDFormatKeyIsIgnored(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 
 	cases := []struct {

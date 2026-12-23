@@ -86,6 +86,7 @@ func wantUsage(t *testing.T, out string, code int, newFlag string) {
 }
 
 func TestTaskGraph_FormatFlagsE2E(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env := graphFixture(t)
 
 	for _, args := range [][]string{{"--format", "json"}, {"-f", "json"}} {
@@ -123,6 +124,7 @@ func TestTaskGraph_FormatFlagsE2E(t *testing.T) {
 }
 
 func TestTrackGraph_FormatFlagsE2E(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env := graphFixture(t)
 
 	for _, args := range [][]string{{"--format", "json"}, {"-f", "json"}} {
@@ -160,6 +162,7 @@ func TestTrackGraph_FormatFlagsE2E(t *testing.T) {
 }
 
 func TestSchema_FormatFlagsE2E(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env := graphFixture(t)
 
 	for _, args := range [][]string{{"--format", "json"}, {"-f", "json"}} {

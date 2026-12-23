@@ -60,6 +60,7 @@ func showHas(t *testing.T, bin, home string, env []string, want string) {
 }
 
 func TestSubmitApproveFlow(t *testing.T) {
+	t.Parallel()
 	bin, home, env := verbTask(t, sevenStatusConfig, []string{"task", "claim", "T-0001"})
 	runTLCOK(t, bin, home, env, "task", "submit", "T-0001", "--note", "ready")
 	showHas(t, bin, home, env, "In Review")
@@ -68,6 +69,7 @@ func TestSubmitApproveFlow(t *testing.T) {
 }
 
 func TestSubmitRefusedFromTodo(t *testing.T) {
+	t.Parallel()
 	bin, home, env := verbTask(t, sevenStatusConfig)
 	out, code := runTLC(t, bin, home, env, "task", "submit", "T-0001")
 	if code == 0 {
@@ -77,12 +79,14 @@ func TestSubmitRefusedFromTodo(t *testing.T) {
 }
 
 func TestSubmitDryRunWritesNothing(t *testing.T) {
+	t.Parallel()
 	bin, home, env := verbTask(t, sevenStatusConfig, []string{"task", "claim", "T-0001"})
 	runTLCOK(t, bin, home, env, "task", "submit", "T-0001", "--dry-run")
 	showHas(t, bin, home, env, "In Progress")
 }
 
 func TestApproveRefusedOutsideReview(t *testing.T) {
+	t.Parallel()
 	bin, home, env := verbTask(t, sevenStatusConfig, []string{"task", "claim", "T-0001"})
 	out, code := runTLC(t, bin, home, env, "task", "approve", "T-0001")
 	if code == 0 {
@@ -92,6 +96,7 @@ func TestApproveRefusedOutsideReview(t *testing.T) {
 }
 
 func TestRejectNeedsReasonAndReturnsToActive(t *testing.T) {
+	t.Parallel()
 	bin, home, env := verbTask(t, sevenStatusConfig,
 		[]string{"task", "claim", "T-0001"}, []string{"task", "submit", "T-0001"})
 	out, code := runTLC(t, bin, home, env, "task", "reject", "T-0001")
@@ -104,6 +109,7 @@ func TestRejectNeedsReasonAndReturnsToActive(t *testing.T) {
 }
 
 func TestBlockUnblockReturnsToRecordedStatus(t *testing.T) {
+	t.Parallel()
 	bin, home, env := verbTask(t, sevenStatusConfig,
 		[]string{"task", "claim", "T-0001"}, []string{"task", "submit", "T-0001"})
 	runTLCOK(t, bin, home, env, "task", "block", "T-0001", "--reason", "vendor")
@@ -114,6 +120,7 @@ func TestBlockUnblockReturnsToRecordedStatus(t *testing.T) {
 }
 
 func TestBlockRequiresReason(t *testing.T) {
+	t.Parallel()
 	bin, home, env := verbTask(t, sevenStatusConfig)
 	if out, code := runTLC(t, bin, home, env, "task", "block", "T-0001"); code == 0 {
 		t.Fatalf("block without reason should fail:\n%s", out)
@@ -122,6 +129,7 @@ func TestBlockRequiresReason(t *testing.T) {
 }
 
 func TestUnblockFallsBackToInitial(t *testing.T) {
+	t.Parallel()
 	bin, home, env := verbTask(t, noBlockedToActiveConfig, []string{"task", "claim", "T-0001"})
 	runTLCOK(t, bin, home, env, "task", "block", "T-0001", "--reason", "x")
 	runTLCOK(t, bin, home, env, "task", "unblock", "T-0001")
@@ -129,12 +137,14 @@ func TestUnblockFallsBackToInitial(t *testing.T) {
 }
 
 func TestBlockDryRunWritesNothing(t *testing.T) {
+	t.Parallel()
 	bin, home, env := verbTask(t, sevenStatusConfig, []string{"task", "claim", "T-0001"})
 	runTLCOK(t, bin, home, env, "task", "block", "T-0001", "--reason", "x", "--dry-run")
 	showHas(t, bin, home, env, "In Progress")
 }
 
 func TestCancelAndSkipAlias(t *testing.T) {
+	t.Parallel()
 	bin, home, env := verbTask(t, sevenStatusConfig)
 	runTLCOK(t, bin, home, env, "task", "cancel", "T-0001", "--note", "obsolete")
 	showHas(t, bin, home, env, "Cancelled")
@@ -145,6 +155,7 @@ func TestCancelAndSkipAlias(t *testing.T) {
 }
 
 func TestReleaseAlias(t *testing.T) {
+	t.Parallel()
 	bin, home, env := verbTask(t, sevenStatusConfig, []string{"task", "claim", "T-0001"})
 	runTLCOK(t, bin, home, env, "task", "release", "T-0001", "--no-prompt")
 	showHas(t, bin, home, env, "To Do")
@@ -153,6 +164,7 @@ func TestReleaseAlias(t *testing.T) {
 // Guard refusals under the built-in vocabulary and guards.
 
 func TestCancelWithoutNoteRefusedByGuard(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, defaultStatusConfig)
 	runTLCOK(t, bin, home, env, "task", "create", "guarded")
 	out, code := runTLC(t, bin, home, env, "task", "cancel", "T-0001")
@@ -165,6 +177,7 @@ func TestCancelWithoutNoteRefusedByGuard(t *testing.T) {
 }
 
 func TestBlockWithoutReasonRefused(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, defaultStatusConfig)
 	runTLCOK(t, bin, home, env, "task", "create", "guarded")
 	if out, code := runTLC(t, bin, home, env, "task", "block", "T-0001"); code == 0 {
@@ -178,6 +191,7 @@ func TestBlockWithoutReasonRefused(t *testing.T) {
 }
 
 func TestSubmitWithoutAssigneeRefusedByGuard(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, defaultStatusConfig)
 	runTLCOK(t, bin, home, env, "task", "create", "guarded")
 	runTLCOK(t, bin, home, env, "task", "claim", "T-0001")
@@ -190,6 +204,7 @@ func TestSubmitWithoutAssigneeRefusedByGuard(t *testing.T) {
 }
 
 func TestCompleteWithOpenBlockerRefusedByGuard(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, defaultStatusConfig)
 	runTLCOK(t, bin, home, env, "task", "create", "blocker")
 	runTLCOK(t, bin, home, env, "task", "create", "blocked one")

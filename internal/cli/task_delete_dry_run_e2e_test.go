@@ -23,6 +23,7 @@ import (
 // run does, so the preview must be refused by the policy rather than
 // by the absence of a note.
 func TestTaskDeleteDryRunWritesNothing(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "delete me")
@@ -52,6 +53,7 @@ func TestTaskDeleteDryRunWritesNothing(t *testing.T) {
 // guard placed only around DeleteTask would leave an audit entry
 // claiming a deletion that never happened.
 func TestTaskDeleteDryRunWritesNoLog(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "delete me")
@@ -74,6 +76,7 @@ func TestTaskDeleteDryRunWritesNoLog(t *testing.T) {
 // a delete that policy would veto must be vetoed too, otherwise
 // --dry-run reports a delete that cannot happen.
 func TestTaskDeleteDryRunStillRefusedByPolicy(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "delete me")

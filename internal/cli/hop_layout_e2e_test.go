@@ -56,6 +56,7 @@ func bareHopDir(t *testing.T, hub string) {
 // must stay quiet, and a disagreeing pair must fail loudly instead of
 // listing zero rows.
 func TestHopLayout_E2E(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 
 	t.Run("bare .hop keeps standalone reads and init refuses", func(t *testing.T) {

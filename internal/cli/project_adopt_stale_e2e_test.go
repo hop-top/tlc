@@ -68,6 +68,7 @@ func statusByID(rep adoptJSON) map[string]string {
 }
 
 func TestAdoptLocal_StaleVerdicts(t *testing.T) {
+	t.Parallel()
 	f := newStaleFixture(t)
 	rep := f.adoptJSON(t)
 	got := statusByID(rep)
@@ -102,6 +103,7 @@ func TestAdoptLocal_StaleVerdicts(t *testing.T) {
 }
 
 func TestAdoptLocal_StaleDryRunRemovesNothing(t *testing.T) {
+	t.Parallel()
 	f := newStaleFixture(t)
 	for _, args := range [][]string{nil, {"--yes", "--dry-run"}} {
 		rep := f.adoptJSON(t, args...)
@@ -126,6 +128,7 @@ func TestAdoptLocal_StaleDryRunRemovesNothing(t *testing.T) {
 }
 
 func TestAdoptLocal_StaleYesRemovesOnlyStale(t *testing.T) {
+	t.Parallel()
 	f := newStaleFixture(t)
 	rep := f.adoptJSON(t, "--yes")
 	for _, r := range rep.Rows {
@@ -161,6 +164,7 @@ func TestAdoptLocal_StaleYesRemovesOnlyStale(t *testing.T) {
 }
 
 func TestAdoptLocal_StaleWarningStopsAfterRemoval(t *testing.T) {
+	t.Parallel()
 	f := newStaleFixture(t)
 	link := "tlc://org/target/task_01target0000000000000000000"
 	out, _ := f.run(t, "task", "show", link)

@@ -118,6 +118,7 @@ func assertNamesTagAndSet(t *testing.T, out string) {
 // most important test here. Tags were free-form; a project that has
 // configured nothing must not notice this key exists.
 func TestOpenTagPolicyAcceptsAnything(t *testing.T) {
+	t.Parallel()
 	bin, home, env := tagPolicyFixture(t, openTagConfig)
 
 	out, code := runTLC(t, bin, home, env, "task", "create", "open probe", "--tag", "anything")
@@ -138,6 +139,7 @@ func TestOpenTagPolicyAcceptsAnything(t *testing.T) {
 
 // TestClosedTagPolicyAcceptsListedTag is the headline positive case.
 func TestClosedTagPolicyAcceptsListedTag(t *testing.T) {
+	t.Parallel()
 	bin, home, env := tagPolicyFixture(t, closedTagConfig)
 
 	out, code := runTLC(t, bin, home, env, "task", "create", "listed", "--tag", "storage")
@@ -152,6 +154,7 @@ func TestClosedTagPolicyAcceptsListedTag(t *testing.T) {
 // TestClosedTagPolicyRejectsUnlistedTagOnCreate is the headline negative
 // case, and it pins the message rather than only the exit code.
 func TestClosedTagPolicyRejectsUnlistedTagOnCreate(t *testing.T) {
+	t.Parallel()
 	bin, home, env := tagPolicyFixture(t, closedTagConfig)
 
 	out, code := runTLC(t, bin, home, env, "task", "create", "unlisted", "--tag", rejectedTag)
@@ -172,6 +175,7 @@ func TestClosedTagPolicyRejectsUnlistedTagOnCreate(t *testing.T) {
 // A policy enforced only on create is not a policy: `--add-tag` reaches
 // the same column.
 func TestClosedTagPolicyRejectsOnUpdate(t *testing.T) {
+	t.Parallel()
 	bin, home, env := tagPolicyFixture(t, closedTagConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "target", "--tag", "cli")
@@ -204,6 +208,7 @@ func TestClosedTagPolicyRejectsOnUpdate(t *testing.T) {
 // a gate that had quietly become reachable only via the resolver would
 // still pass a test that never resolved anything.
 func TestClosedTagPolicyRejectsOnTagCommand(t *testing.T) {
+	t.Parallel()
 	bin, home, env := tagPolicyFixture(t, closedTagConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "target", "--tag", "cli")
@@ -237,6 +242,7 @@ func TestClosedTagPolicyRejectsOnTagCommand(t *testing.T) {
 // situation it exists for — a project that has decided on a vocabulary
 // would find `tlc`'s own `label init` output rejected by `tlc`.
 func TestClosedTagPolicyAdmitsGeneratedAxes(t *testing.T) {
+	t.Parallel()
 	bin, home, env := tagPolicyFixture(t, closedTagConfig)
 
 	// One per axis, plus the two spellings the built-in priorities carry
@@ -270,6 +276,7 @@ func TestClosedTagPolicyAdmitsGeneratedAxes(t *testing.T) {
 // tag with the axis their OWN config implies, and must not be stuck with
 // the built-in names they abandoned.
 func TestClosedTagPolicyAdmitsRenamedAxes(t *testing.T) {
+	t.Parallel()
 	const renamed = `storage:
   db_path: %s
 task:
@@ -297,6 +304,7 @@ task:
 
 // TestClosedTagPolicyWildcardOpensDimension is the wildcard contract.
 func TestClosedTagPolicyWildcardOpensDimension(t *testing.T) {
+	t.Parallel()
 	bin, home, env := tagPolicyFixture(t, closedTagConfig)
 
 	for i, tag := range []string{"domain:storage", "domain:anything-at-all"} {
@@ -317,6 +325,7 @@ func TestClosedTagPolicyWildcardOpensDimension(t *testing.T) {
 // opening one dimension must not open anything else, or `closed` would be
 // a policy a single config line could silently turn back into `open`.
 func TestClosedTagPolicyWildcardIsBounded(t *testing.T) {
+	t.Parallel()
 	bin, home, env := tagPolicyFixture(t, closedTagConfig)
 
 	cases := []struct {
@@ -345,6 +354,7 @@ func TestClosedTagPolicyWildcardIsBounded(t *testing.T) {
 // literally, rather than opening the prefix, keeps everything else out.
 // Both guarantees are available and which applies is visible in config.
 func TestClosedTagPolicyLiteralClosesDimension(t *testing.T) {
+	t.Parallel()
 	bin, home, env := tagPolicyFixture(t, literalOnlyTagConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "listed member", "--tag", "area:storage")
@@ -362,6 +372,7 @@ func TestClosedTagPolicyLiteralClosesDimension(t *testing.T) {
 // `Type:Feat` gets the tag that exists. The rest of the tool's
 // normalisers do not draw that distinction and neither should this.
 func TestClosedTagPolicyIsCaseInsensitive(t *testing.T) {
+	t.Parallel()
 	bin, home, env := tagPolicyFixture(t, closedTagConfig)
 
 	for _, tag := range []string{"STORAGE", "Type:Feat", "DOMAIN:Api"} {
@@ -378,6 +389,7 @@ func TestClosedTagPolicyIsCaseInsensitive(t *testing.T) {
 // user everything they have to fix, rather than making them discover the
 // rejections one command at a time.
 func TestClosedTagPolicyNamesEveryRejectedTag(t *testing.T) {
+	t.Parallel()
 	bin, home, env := tagPolicyFixture(t, closedTagConfig)
 
 	out, code := runTLC(t, bin, home, env,
@@ -398,6 +410,7 @@ func TestClosedTagPolicyNamesEveryRejectedTag(t *testing.T) {
 // than only the additions would make such a task uneditable and leave the
 // user no way to bring it back into compliance.
 func TestClosedTagPolicyAllowsRemovingDisallowedTag(t *testing.T) {
+	t.Parallel()
 	bin, home := buildTLCBinary(t), t.TempDir()
 	dbPath := filepath.Join(home, "tasks.db")
 
@@ -436,6 +449,7 @@ func TestClosedTagPolicyAllowsRemovingDisallowedTag(t *testing.T) {
 // nothing would report itself as configured while accepting every tag the
 // user believed they had closed off.
 func TestInvalidTagPolicyReported(t *testing.T) {
+	t.Parallel()
 	const bogus = `storage:
   db_path: %s
 task:
@@ -461,6 +475,7 @@ task:
 // TestEmptyAllowedTagReported pins the other config-shape mistake: a YAML
 // list item that decoded to nothing.
 func TestEmptyAllowedTagReported(t *testing.T) {
+	t.Parallel()
 	const empty = `storage:
   db_path: %s
 task:
@@ -486,6 +501,7 @@ task:
 // never reaches PersistentPreRunE — cobra's OnInitialize(initConfig)
 // fires from PersistentPreRun, which the help path skips entirely.
 func TestTagPolicyInHelp(t *testing.T) {
+	t.Parallel()
 	bin, home, env := tagPolicyFixture(t, closedTagConfig)
 
 	create := runTLCOK(t, bin, home, env, "task", "create", "--help")
@@ -505,6 +521,7 @@ func TestTagPolicyInHelp(t *testing.T) {
 // TestOpenTagPolicyHelpUnchanged is the other half: an open policy must
 // not clutter the help with a vocabulary that governs nothing.
 func TestOpenTagPolicyHelpUnchanged(t *testing.T) {
+	t.Parallel()
 	bin, home, env := tagPolicyFixture(t, openTagConfig)
 
 	create := runTLCOK(t, bin, home, env, "task", "create", "--help")
@@ -521,6 +538,7 @@ func TestOpenTagPolicyHelpUnchanged(t *testing.T) {
 // pinning it into the memoising workflow singleton — would enforce an
 // open policy here while passing every TLC_CONFIG-based test above.
 func TestTagPolicyViaConfigFlag(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	dbPath := filepath.Join(home, "tasks.db")
@@ -549,6 +567,7 @@ func TestTagPolicyViaConfigFlag(t *testing.T) {
 // HTTP surface writes to the same store, so a policy it does not enforce
 // is a policy with a hole in it.
 func TestTagPolicyEnforcedOnServeRoutes(t *testing.T) {
+	t.Parallel()
 	bin, home, env := tagPolicyFixture(t, closedTagConfig)
 
 	base, token := startServe(t, bin, home, env)
@@ -680,6 +699,7 @@ func doJSON(t *testing.T, method, url, token, body string) (int, string) {
 // just as wrong — it would silently discard the task itself. So the task
 // lands without the tags the vocabulary does not admit.
 func TestTagPolicyDropsDisallowedTagsOnTodoIngest(t *testing.T) {
+	t.Parallel()
 	const withTodo = `storage:
   db_path: %s
 task:
@@ -741,6 +761,7 @@ task:
 // joining a directory to an absolute path yields a file that does not
 // exist, so an absolute value makes the whole check silently pass.
 func TestTagPolicyDropsDisallowedTagsOnDoctorFix(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	dbPath := filepath.Join(home, "tasks.db")
@@ -795,6 +816,7 @@ func TestTagPolicyDropsDisallowedTagsOnDoctorFix(t *testing.T) {
 // TestOpenTagPolicyIngestUnchanged is the no-regression half of the
 // ingest path: with no policy configured the filter must be a no-op.
 func TestOpenTagPolicyIngestUnchanged(t *testing.T) {
+	t.Parallel()
 	const withTodo = `storage:
   db_path: %s
 task:

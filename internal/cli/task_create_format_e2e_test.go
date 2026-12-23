@@ -51,6 +51,7 @@ func decodeCreateDoc(t *testing.T, format, out string) map[string]any {
 }
 
 func TestTaskCreateStructuredFormats(t *testing.T) {
+	t.Parallel()
 	for _, format := range []string{"json", "yaml"} {
 		t.Run(format+"/real", func(t *testing.T) {
 			bin, home, env := statusVocabFixture(t, customStatusConfig)
@@ -191,6 +192,7 @@ func decodePlan(t *testing.T, format, out string) planDoc {
 
 // TestTaskCreateHumanOutputUnchanged pins the default rendering.
 func TestTaskCreateHumanOutputUnchanged(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 
 	if got := runTLCStdout(t, bin, home, env, "task", "create", "plain one"); got != "Created task T-0001: plain one\n" {

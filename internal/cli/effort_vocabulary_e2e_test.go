@@ -67,6 +67,7 @@ func showEffort(t *testing.T, bin, home string, env []string, id string) string 
 // TestConfiguredEffortAccepted is the headline regression: an effort that
 // exists only in the user's config must be accepted on write.
 func TestConfiguredEffortAccepted(t *testing.T) {
+	t.Parallel()
 	bin, home, env := effortVocabFixture(t, customEffortConfig)
 
 	out, code := runTLC(t, bin, home, env, "task", "create", "size it", "-e", "TINY")
@@ -90,6 +91,7 @@ func TestConfiguredEffortAccepted(t *testing.T) {
 // with TINY declared that the built-ins they no longer have are the only
 // legal values.
 func TestUnknownEffortNamesConfiguredSet(t *testing.T) {
+	t.Parallel()
 	bin, home, env := effortVocabFixture(t, customEffortConfig)
 
 	out, code := runTLC(t, bin, home, env, "task", "create", "bogus", "-e", "NOSUCHEFFORT")
@@ -116,6 +118,7 @@ func TestUnknownEffortNamesConfiguredSet(t *testing.T) {
 // any config file is read, so the configured vocabulary reaches --help and
 // the shell only via the post-config restamp.
 func TestConfiguredEffortInHelpAndCompletion(t *testing.T) {
+	t.Parallel()
 	bin, home, env := effortVocabFixture(t, customEffortConfig)
 
 	help := runTLCOK(t, bin, home, env, "task", "create", "--help")
@@ -143,6 +146,7 @@ func TestConfiguredEffortInHelpAndCompletion(t *testing.T) {
 // or that pins config into the memoising workflow singleton — would serve
 // the built-ins here while passing every TLC_CONFIG-based test above.
 func TestConfiguredEffortViaConfigFlag(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	dbPath := home + "/tasks.db"
@@ -170,6 +174,7 @@ func TestConfiguredEffortViaConfigFlag(t *testing.T) {
 // config-driven canon from quietly costing existing users their
 // shorthands.
 func TestDefaultEffortVocabularyUnchanged(t *testing.T) {
+	t.Parallel()
 	bin, home, env := effortVocabFixture(t, defaultEffortConfig)
 
 	cases := []struct {
@@ -238,6 +243,7 @@ func TestDefaultEffortVocabularyUnchanged(t *testing.T) {
 // config-derived. A canon that resolved through a different path would
 // still pass the exact-alias cases while quietly moving these.
 func TestDefaultEffortFuzzyMatchingUnchanged(t *testing.T) {
+	t.Parallel()
 	bin, home, env := effortVocabFixture(t, defaultEffortConfig)
 
 	cases := []struct {
@@ -265,6 +271,7 @@ func TestDefaultEffortFuzzyMatchingUnchanged(t *testing.T) {
 // TestEffortOptional pins that effort stays optional: a task created
 // without -e must be storable, showable and listable, exactly as today.
 func TestEffortOptional(t *testing.T) {
+	t.Parallel()
 	bin, home, env := effortVocabFixture(t, customEffortConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "no effort here")
@@ -289,6 +296,7 @@ func TestEffortOptional(t *testing.T) {
 // Unset sorts last in BOTH directions: "not estimated" is not a size, and
 // it must not sort ahead of a task the user deliberately marked smallest.
 func TestConfiguredEffortSortUsesRank(t *testing.T) {
+	t.Parallel()
 	bin, home, env := effortVocabFixture(t, customEffortConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "big task", "-e", "BIG")
@@ -317,6 +325,7 @@ func TestConfiguredEffortSortUsesRank(t *testing.T) {
 // accident: XS, S, M, L, XL sorts to L, M, S, XL, XS as text, so
 // --sort-by effort was wrong for every user with no config at all.
 func TestDefaultEffortSortUsesRank(t *testing.T) {
+	t.Parallel()
 	bin, home, env := effortVocabFixture(t, defaultEffortConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "xl task", "-e", "XL")
@@ -340,6 +349,7 @@ func TestDefaultEffortSortUsesRank(t *testing.T) {
 // TestConfiguredEffortLabelAxis pins that `label init` emits one
 // `effort:*` label per DECLARED effort rather than per built-in constant.
 func TestConfiguredEffortLabelAxis(t *testing.T) {
+	t.Parallel()
 	bin, home, env := effortVocabFixture(t, customEffortConfig)
 
 	out := runTLCOK(t, bin, home, env, "label", "templates")
@@ -359,6 +369,7 @@ func TestConfiguredEffortLabelAxis(t *testing.T) {
 // declared efforts the axis must still emit the built-in five, with the
 // swatches and prose they have always carried.
 func TestDefaultEffortLabelAxisUnchanged(t *testing.T) {
+	t.Parallel()
 	bin, home, env := effortVocabFixture(t, defaultEffortConfig)
 
 	out := runTLCOK(t, bin, home, env, "label", "templates")
@@ -377,6 +388,7 @@ func TestDefaultEffortLabelAxisUnchanged(t *testing.T) {
 // TestDuplicateEffortRejected pins the vocabulary's own validation: two
 // definitions with the same name have no defensible rank reading.
 func TestDuplicateEffortRejected(t *testing.T) {
+	t.Parallel()
 	const dupe = `storage:
   db_path: %s
 task:

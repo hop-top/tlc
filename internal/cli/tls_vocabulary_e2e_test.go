@@ -143,6 +143,7 @@ func onlyIngested(t *testing.T, bin, home string, env []string) ingestedTask {
 // merely ignored, it becomes part of the task's name, which is the harm
 // that survives into every later read.
 func TestTLSIngestClassifiesFullVocabulary(t *testing.T) {
+	t.Parallel()
 	bin, home, env := tlsIngestFixture(t, tlsVocabConfig,
 		"[ ] task_v1aaaaaaaaaaaaaaaaaaaaaaaa Rewrite the parser "+
 			"type:feat status:in-progress priority:high effort:S "+
@@ -177,6 +178,7 @@ func TestTLSIngestClassifiesFullVocabulary(t *testing.T) {
 // real binary: `prio:` is the spelling formatTLS emits, so every todo.txt
 // tlc has ever written depends on it.
 func TestTLSIngestPrioAliasStillWorks(t *testing.T) {
+	t.Parallel()
 	bin, home, env := tlsIngestFixture(t, tlsVocabConfig,
 		"[ ] task_v1bbbbbbbbbbbbbbbbbbbbbbbb Legacy prio spelling prio:P2"+tlsSeedSuffix,
 	)
@@ -200,6 +202,7 @@ func TestTLSIngestPrioAliasStillWorks(t *testing.T) {
 // dropped; the axis tags, which the vocabulary admits by construction,
 // are kept.
 func TestTLSIngestComposesWithClosedTagPolicy(t *testing.T) {
+	t.Parallel()
 	bin, home, env := tlsIngestFixture(t, tlsVocabClosedConfig,
 		"[ ] task_v1cccccccccccccccccccccccc Closed policy probe "+
 			"type:feat status:in-progress priority:high effort:S #"+rejectedTag+tlsSeedSuffix,

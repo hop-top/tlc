@@ -96,6 +96,7 @@ func (f globalRegistryFixture) rowIn(t *testing.T, db, id string) *core.Register
 }
 
 func TestGlobalRegistry_LocalDBProjectResolvesCrossProjectLink(t *testing.T) {
+	t.Parallel()
 	f := newGlobalRegistryFixture(t)
 	out, code := f.run(t, "task", "show", "tlc://org/target/task_01target0000000000000000000")
 	if code != 0 || !strings.Contains(out, "target task") {
@@ -104,6 +105,7 @@ func TestGlobalRegistry_LocalDBProjectResolvesCrossProjectLink(t *testing.T) {
 }
 
 func TestGlobalRegistry_UnregisteredProjectErrorPointsAtRegistryCommands(t *testing.T) {
+	t.Parallel()
 	f := newGlobalRegistryFixture(t)
 	out, code := f.run(t, "task", "show", "tlc://org/nowhere/task_01zzzzzzzzzzzzzzzzzzzzzzzz")
 	if code != ExitNotFound {
@@ -120,6 +122,7 @@ func TestGlobalRegistry_UnregisteredProjectErrorPointsAtRegistryCommands(t *test
 }
 
 func TestGlobalRegistry_ProjectListFromLocalDBProjectShowsGlobalRows(t *testing.T) {
+	t.Parallel()
 	f := newGlobalRegistryFixture(t)
 	// A row only the local database holds must not appear.
 	s, err := storage.NewSQLiteStorage(filepath.Join(f.local, ".tlc", "db.sqlite"))
@@ -144,6 +147,7 @@ func TestGlobalRegistry_ProjectListFromLocalDBProjectShowsGlobalRows(t *testing.
 }
 
 func TestGlobalRegistry_RegisterAndRmUseGlobalRegistry(t *testing.T) {
+	t.Parallel()
 	f := newGlobalRegistryFixture(t)
 	if out, code := f.run(t, "project", "register", "org/added", "--db-path", filepath.Join(f.home, "added.sqlite")); code != 0 {
 		t.Fatalf("register exit %d:\n%s", code, out)
@@ -163,6 +167,7 @@ func TestGlobalRegistry_RegisterAndRmUseGlobalRegistry(t *testing.T) {
 }
 
 func TestGlobalRegistry_InitInLocalDBProjectRegistersGlobally(t *testing.T) {
+	t.Parallel()
 	f := newGlobalRegistryFixture(t)
 	localDB := filepath.Join(f.local, ".tlc", "db.sqlite")
 	// The project's config names the in-repo database, so init opens
@@ -189,6 +194,7 @@ func TestGlobalRegistry_InitInLocalDBProjectRegistersGlobally(t *testing.T) {
 }
 
 func TestGlobalRegistry_StrayLocalRowsWarnWithoutMerging(t *testing.T) {
+	t.Parallel()
 	f := newGlobalRegistryFixture(t)
 	localDB := filepath.Join(f.local, ".tlc", "db.sqlite")
 	s, err := storage.NewSQLiteStorage(localDB)

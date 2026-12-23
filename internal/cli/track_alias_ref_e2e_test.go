@@ -86,6 +86,7 @@ func titlesOf(rows []map[string]any) []string {
 // TestTaskListTrackAliasMatchesSlug pins the headline contract: filtering
 // by the L-NNNN alias returns exactly the rows the slug returns.
 func TestTaskListTrackAliasMatchesSlug(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env, slugs := aliasFixture(t)
 
 	for i, slug := range slugs {
@@ -108,6 +109,7 @@ func TestTaskListTrackAliasMatchesSlug(t *testing.T) {
 // TestTaskListTrackAliasLowercase covers the documented case-insensitive
 // alias form through the CLI surface.
 func TestTaskListTrackAliasLowercase(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env, slugs := aliasFixture(t)
 
 	bySlug := taskTitles(t, runTLCOK(t, bin, cwd, env,
@@ -124,6 +126,7 @@ func TestTaskListTrackAliasLowercase(t *testing.T) {
 // --track with a valid alias must attach to that track, never silently
 // mint a new track literally named "L-0002".
 func TestTaskCreateTrackAliasLinksExistingTrack(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env, slugs := aliasFixture(t)
 
 	runTLCOK(t, bin, cwd, env, "task", "create",
@@ -152,6 +155,7 @@ func TestTaskCreateTrackAliasLinksExistingTrack(t *testing.T) {
 // TestTaskUpdateTrackAlias covers the update path, which shares the
 // auto-create-on-not-found branch with create.
 func TestTaskUpdateTrackAlias(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env, slugs := aliasFixture(t)
 
 	runTLCOK(t, bin, cwd, env, "task", "create", "floating task")
@@ -175,6 +179,7 @@ func TestTaskUpdateTrackAlias(t *testing.T) {
 // TestTrackSubcommandsAcceptAlias walks the read-only track subcommands
 // that take a track reference.
 func TestTrackSubcommandsAcceptAlias(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env, slugs := aliasFixture(t)
 
 	for _, sub := range []string{"show", "graph"} {
@@ -193,6 +198,7 @@ func TestTrackSubcommandsAcceptAlias(t *testing.T) {
 // TestTrackUpdateAcceptsAlias mutates through the alias and reads back
 // through the slug, so a wrong-track resolution cannot pass.
 func TestTrackUpdateAcceptsAlias(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env, slugs := aliasFixture(t)
 
 	out, code := runTLC(t, bin, cwd, env, "track", "update", "L-0002",
@@ -211,6 +217,7 @@ func TestTrackUpdateAcceptsAlias(t *testing.T) {
 // edge: an uppercase alias that matches no seq must be a clean not-found,
 // never a fuzzy match onto an unrelated track.
 func TestTrackAliasMissWithoutSlugIsNotFound(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env, slugs := aliasFixture(t)
 
 	out, code := runTLC(t, bin, cwd, env, "track", "show", "L-0042")
@@ -234,6 +241,7 @@ func TestTrackAliasMissWithoutSlugIsNotFound(t *testing.T) {
 // after the alias, which is what the auto-create branch would do if the
 // alias arrived there as if it were an ordinary slug.
 func TestTaskCreateAliasMissDoesNotAutoCreate(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env, _ := aliasFixture(t)
 
 	before := runTLCOK(t, bin, cwd, env, "track", "list")
@@ -261,6 +269,7 @@ func aliasFor(seq int) string {
 // not merely typeable: registering a URI type buys completion, and a link
 // nobody can follow is worse than no link at all.
 func TestTrackURIFormResolves(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env, slugs := aliasFixture(t)
 
 	for _, ref := range []string{
@@ -284,6 +293,7 @@ func TestTrackURIFormResolves(t *testing.T) {
 // TestTrackURIFilterOnTaskList carries the URI form through the --track
 // filter, the surface a pasted link is most likely to land in.
 func TestTrackURIFilterOnTaskList(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env, slugs := aliasFixture(t)
 
 	bySlug := taskTitles(t, runTLCOK(t, bin, cwd, env,
@@ -300,6 +310,7 @@ func TestTrackURIFilterOnTaskList(t *testing.T) {
 // TestNonTrackURIIsNotSilentlyAccepted keeps the wrapper narrow: a task
 // URI must not be quietly treated as a track reference.
 func TestNonTrackURIIsNotSilentlyAccepted(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env, _ := aliasFixture(t)
 
 	out, code := runTLC(t, bin, cwd, env, "track", "show", "tlc://tasks/L-0002")
