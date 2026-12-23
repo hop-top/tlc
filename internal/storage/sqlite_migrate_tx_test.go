@@ -1,9 +1,12 @@
 package storage
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -317,5 +320,88 @@ func BenchmarkFreshOpen(b *testing.B) {
 			b.Fatal(err)
 		}
 		s.Close()
+	}
+}
+
+// captureLog redirects the std logger for the test.
+func captureLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	return &buf
+}
+
+// seedDangling inserts an audit_run_steps row whose parent run is missing,
+// with enforcement off so SQLite accepts it.
+func seedDangling(t *testing.T, path string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	ctx := context.Background()
+	for _, q := range []string{
+		"PRAGMA foreign_keys = OFF",
+		`INSERT INTO audit_run_steps (project_id, tool, run_id, seq, name, status, detail)
+		 VALUES ('p', 't', 'missing-run', 1, 'n', 's', 'SENSITIVE-DETAIL')`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("seed dangling: %v", err)
+		}
+	}
+}
+
+func TestMigrateTx_WarnsOnDanglingFKAfterMigrating(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db.sqlite")
+	seedSeqDB(t, path, 20)
+	seedDangling(t, path)
+	buf := captureLog(t)
+
+	s, err := NewSQLiteStorage(path)
+	if err != nil {
+		t.Fatalf("open must succeed despite violations: %v", err)
+	}
+	defer s.Close()
+	out := buf.String()
+	if n := strings.Count(out, "foreign_key_check"); n != 1 {
+		t.Fatalf("want exactly one warning, got %d:\n%s", n, out)
+	}
+	if !strings.Contains(out, "audit_run_steps") || !strings.Contains(out, "1") {
+		t.Fatalf("warning must name table and count:\n%s", out)
+	}
+	if strings.Contains(out, "SENSITIVE-DETAIL") || strings.Contains(out, "missing-run") {
+		t.Fatalf("warning leaks row data:\n%s", out)
+	}
+}
+
+func TestMigrateTx_NoWarnOnCleanDB(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db.sqlite")
+	seedSeqDB(t, path, 20)
+	buf := captureLog(t)
+	s, err := NewSQLiteStorage(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if strings.Contains(buf.String(), "foreign_key_check") {
+		t.Fatalf("unexpected warning:\n%s", buf.String())
+	}
+}
+
+func TestMigrateTx_NoFKCheckWhenNothingPending(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db.sqlite")
+	seedSeqDB(t, path, LatestMigrationVersion)
+	seedDangling(t, path)
+	buf := captureLog(t)
+	s, err := NewSQLiteStorage(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if strings.Contains(buf.String(), "foreign_key_check") {
+		t.Fatalf("check must not run when nothing migrated:\n%s", buf.String())
 	}
 }
