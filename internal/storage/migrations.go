@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"path/filepath"
+	"strings"
 
 	"hop.top/kit/go/storage/sqlstore"
 )
@@ -760,13 +761,13 @@ func runPendingInTx(ctx context.Context, conn *sql.Conn) error {
 		return fmt.Errorf("begin migration transaction: %w", err)
 	}
 	if err := execPending(ctx, conn); err != nil {
-		if _, rerr := conn.ExecContext(ctx, "ROLLBACK"); rerr != nil {
+		if _, rerr := conn.ExecContext(context.WithoutCancel(ctx), "ROLLBACK"); rerr != nil {
 			log.Printf("migration rollback failed: %v", rerr)
 		}
 		return err
 	}
 	if _, err := conn.ExecContext(ctx, "COMMIT"); err != nil {
-		if _, rerr := conn.ExecContext(ctx, "ROLLBACK"); rerr != nil {
+		if _, rerr := conn.ExecContext(context.WithoutCancel(ctx), "ROLLBACK"); rerr != nil {
 			log.Printf("migration rollback failed: %v", rerr)
 		}
 		return fmt.Errorf("commit migrations: %w", err)
@@ -778,6 +779,9 @@ func execPending(ctx context.Context, conn *sql.Conn) error {
 	// Re-read under the write lock: a concurrent opener may have migrated.
 	var current sql.NullInt64
 	if qerr := conn.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_migrations").Scan(&current); qerr != nil {
+		if !strings.Contains(qerr.Error(), "no such table") {
+			return fmt.Errorf("read schema version: %w", qerr)
+		}
 		current.Int64 = 0 // table not created yet
 	}
 	for _, m := range migrations {
