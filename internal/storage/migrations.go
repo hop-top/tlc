@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"hop.top/kit/go/storage/sqlstore"
@@ -726,8 +727,12 @@ func (s *SQLiteStorage) migrate() error {
 //     a fresh DB serialize on it (busy_timeout applies); the loser re-reads
 //     the version inside the lock and finds nothing pending.
 //
+// After a batch commits and enforcement is restored, PRAGMA foreign_key_check
+// runs once and only warns (table=count, no row data); opening never fails
+// on it.
+//
 // No migration uses VACUUM or journal_mode; WAL stays set at open.
-func (s *SQLiteStorage) applyMigrations(ctx context.Context) (err error) {
+func (s *SQLiteStorage) applyMigrations(ctx context.Context) error {
 	conn, err := s.db.Conn(ctx)
 	if err != nil {
 		return fmt.Errorf("migration connection: %w", err)
@@ -741,59 +746,107 @@ func (s *SQLiteStorage) applyMigrations(ctx context.Context) (err error) {
 	if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
 		return fmt.Errorf("disable foreign_keys: %w", err)
 	}
-	defer func() {
-		restore := "PRAGMA foreign_keys = OFF"
-		if fkWas == 1 {
-			restore = "PRAGMA foreign_keys = ON"
-		}
-		if _, rerr := conn.ExecContext(ctx, restore); rerr != nil && err == nil {
-			err = fmt.Errorf("restore foreign_keys: %w", rerr)
-		}
-	}()
+	applied, err := runPendingInTx(ctx, conn)
 
-	return runPendingInTx(ctx, conn)
+	restore := "PRAGMA foreign_keys = OFF"
+	if fkWas == 1 {
+		restore = "PRAGMA foreign_keys = ON"
+	}
+	if _, rerr := conn.ExecContext(ctx, restore); rerr != nil && err == nil {
+		err = fmt.Errorf("restore foreign_keys: %w", rerr)
+	}
+	if err != nil {
+		return err
+	}
+	if applied {
+		warnForeignKeyViolations(ctx, conn)
+	}
+	return nil
+}
+
+// warnForeignKeyViolations runs PRAGMA foreign_key_check after a migration
+// batch committed and logs one warning naming each table with violating
+// rows and the count. Never fails the open, never logs row data.
+func warnForeignKeyViolations(ctx context.Context, conn *sql.Conn) {
+	rows, err := conn.QueryContext(ctx, "PRAGMA foreign_key_check")
+	if err != nil {
+		log.Printf("warning: foreign_key_check failed: %v", err)
+		return
+	}
+	defer rows.Close()
+	counts := map[string]int{}
+	for rows.Next() {
+		var table, parent string
+		var rowid sql.NullInt64
+		var fkid int
+		if err := rows.Scan(&table, &rowid, &parent, &fkid); err != nil {
+			log.Printf("warning: foreign_key_check scan failed: %v", err)
+			return
+		}
+		counts[table]++
+	}
+	if err := rows.Err(); err != nil {
+		log.Printf("warning: foreign_key_check failed: %v", err)
+		return
+	}
+	if len(counts) == 0 {
+		return
+	}
+	tables := make([]string, 0, len(counts))
+	for t := range counts {
+		tables = append(tables, t)
+	}
+	sort.Strings(tables)
+	parts := make([]string, 0, len(tables))
+	for _, t := range tables {
+		parts = append(parts, fmt.Sprintf("%s=%d", t, counts[t]))
+	}
+	log.Printf("warning: foreign_key_check after migration found violating rows (table=count): %s", strings.Join(parts, ", "))
 }
 
 // runPendingInTx applies pending migrations inside BEGIN IMMEDIATE ..
 // COMMIT on conn, rolling back on any error.
-func runPendingInTx(ctx context.Context, conn *sql.Conn) error {
+func runPendingInTx(ctx context.Context, conn *sql.Conn) (bool, error) {
 	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
-		return fmt.Errorf("begin migration transaction: %w", err)
+		return false, fmt.Errorf("begin migration transaction: %w", err)
 	}
-	if err := execPending(ctx, conn); err != nil {
+	applied, err := execPending(ctx, conn)
+	if err != nil {
 		if _, rerr := conn.ExecContext(context.WithoutCancel(ctx), "ROLLBACK"); rerr != nil {
 			log.Printf("migration rollback failed: %v", rerr)
 		}
-		return err
+		return false, err
 	}
 	if _, err := conn.ExecContext(ctx, "COMMIT"); err != nil {
 		if _, rerr := conn.ExecContext(context.WithoutCancel(ctx), "ROLLBACK"); rerr != nil {
 			log.Printf("migration rollback failed: %v", rerr)
 		}
-		return fmt.Errorf("commit migrations: %w", err)
+		return false, fmt.Errorf("commit migrations: %w", err)
 	}
-	return nil
+	return applied, nil
 }
 
-func execPending(ctx context.Context, conn *sql.Conn) error {
+func execPending(ctx context.Context, conn *sql.Conn) (bool, error) {
 	// Re-read under the write lock: a concurrent opener may have migrated.
 	var current sql.NullInt64
 	if qerr := conn.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_migrations").Scan(&current); qerr != nil {
 		if !strings.Contains(qerr.Error(), "no such table") {
-			return fmt.Errorf("read schema version: %w", qerr)
+			return false, fmt.Errorf("read schema version: %w", qerr)
 		}
 		current.Int64 = 0 // table not created yet
 	}
+	applied := false
 	for _, m := range migrations {
 		if m.version <= int(current.Int64) {
 			continue
 		}
 		if _, err := conn.ExecContext(ctx, m.query); err != nil {
-			return fmt.Errorf("migration to version %d failed: %w", m.version, err)
+			return false, fmt.Errorf("migration to version %d failed: %w", m.version, err)
 		}
 		if _, err := conn.ExecContext(ctx, "INSERT INTO schema_migrations (version) VALUES (?)", m.version); err != nil {
-			return fmt.Errorf("failed to record migration version %d: %w", m.version, err)
+			return false, fmt.Errorf("failed to record migration version %d: %w", m.version, err)
 		}
+		applied = true
 	}
-	return nil
+	return applied, nil
 }
