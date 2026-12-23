@@ -69,6 +69,7 @@ func aggFixture(t *testing.T) (bin, cwd string, env []string) {
 // paginated path and reported the page size -- the same defect, wearing a
 // different flag.
 func TestTaskListAggregate_CountsFullMatchSet(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env := aggFixture(t)
 	base := []string{"task", "list", "--archived", "--all-projects"}
 
@@ -130,6 +131,7 @@ func TestTaskListAggregate_CountsFullMatchSet(t *testing.T) {
 // specifically, in both spellings. --summary states Total as fact, so a
 // truncated one is the most trust-damaging form of the defect.
 func TestTaskListSummary_TotalIsMatchSetTotal(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env := aggFixture(t)
 
 	for _, args := range [][]string{
@@ -157,6 +159,7 @@ func TestTaskListSummary_TotalIsMatchSetTotal(t *testing.T) {
 // applyConfigDefaults, so an aggregate has to drop it just the same -- and
 // this is the case a Changed-keyed note reported nothing about.
 func TestTaskListAggregate_ConfigLimitIsAlsoIgnored(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	cwd := t.TempDir()
@@ -196,6 +199,7 @@ func TestTaskListAggregate_ConfigLimitIsAlsoIgnored(t *testing.T) {
 // -n above the match set could not have truncated anything, so a note there
 // is noise that trains readers to ignore the real one.
 func TestTaskListAggregate_NoteOnlyWhenInformative(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env := aggFixture(t)
 	base := []string{"task", "list", "--counters", "--archived", "--all-projects"}
 
@@ -235,6 +239,7 @@ func TestTaskListAggregate_NoteOnlyWhenInformative(t *testing.T) {
 // the fix. Pagination on a list is correct and load-bearing; only
 // aggregates were meant to escape it.
 func TestTaskListAggregate_ListOutputStillPaginates(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env := aggFixture(t)
 
 	out, code := runTLC(t, bin, cwd, env,
@@ -261,6 +266,7 @@ func TestTaskListAggregate_ListOutputStillPaginates(t *testing.T) {
 // "(no project)" bucket -- a strictly worse answer than the per-project
 // breakdown that shipped before, and one that looks plausible.
 func TestTaskListSummary_GroupsByProjectOutsideAProject(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	cwd := t.TempDir() // no .tlc/, no git: not a project
@@ -308,6 +314,7 @@ func TestTaskListSummary_GroupsByProjectOutsideAProject(t *testing.T) {
 // an explicit --all-projects, which the allowlist used to bounce off the
 // counting path entirely.
 func TestTaskListSummary_AllProjectsGroupsByProject(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	cwd := t.TempDir()
@@ -339,6 +346,7 @@ func TestTaskListSummary_AllProjectsGroupsByProject(t *testing.T) {
 // TestTaskListCounters_FlattensAcrossProjects checks --counters' side of the
 // per-project counts: it is a flat table by definition, so the projects sum.
 func TestTaskListCounters_FlattensAcrossProjects(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	cwd := t.TempDir()
@@ -371,6 +379,7 @@ func TestTaskListCounters_FlattensAcrossProjects(t *testing.T) {
 // It is a column predicate now -- due_at in the past AND the task still
 // open -- so it narrows the SQL count rather than filtering a page of rows.
 func TestTaskListOverdue_CountsInStore(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	cwd := t.TempDir()
@@ -416,6 +425,7 @@ func TestTaskListOverdue_CountsInStore(t *testing.T) {
 // TestTaskListBlocked_CountsInStore pins --blocked on the counting path,
 // where it belongs: blocked_reason is a column.
 func TestTaskListBlocked_CountsInStore(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	cwd := t.TempDir()

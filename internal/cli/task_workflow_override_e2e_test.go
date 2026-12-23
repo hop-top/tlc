@@ -179,6 +179,7 @@ func showStatus(t *testing.T, bin, home string, env []string, id string) string 
 // first half. The base machine has no TODO -> DONE edge; the `hotfix`
 // override does. The tagged task must be judged by the override.
 func TestOverrideTagAllowsTransitionBaseForbids(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, tagOverrideConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "urgent fix", "--tag", "hotfix")
@@ -198,6 +199,7 @@ func TestOverrideTagAllowsTransitionBaseForbids(t *testing.T) {
 // hotfix override replaces that rule set and does not. If the override
 // were merged with the base, or ignored, this transition would succeed.
 func TestOverrideTagForbidsTransitionBaseAllows(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, tagOverrideConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "urgent fix", "--tag", "hotfix")
@@ -220,6 +222,7 @@ func TestOverrideTagForbidsTransitionBaseAllows(t *testing.T) {
 // from TODO — so a claim that succeeds here is a claim consulting the
 // base machine.
 func TestOverrideAppliesToLifecycleCommands(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, tagOverrideConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "urgent fix", "--tag", "hotfix")
@@ -244,6 +247,7 @@ func TestOverrideAppliesToLifecycleCommands(t *testing.T) {
 // config, no matching tag: the base rules apply, unchanged. A wiring that
 // applied the sole declared override to every task fails here.
 func TestUntaggedTaskUsesBaseWorkflow(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, tagOverrideConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "ordinary work")
@@ -269,6 +273,7 @@ func TestUntaggedTaskUsesBaseWorkflow(t *testing.T) {
 // matching two overrides is refused, by name, rather than silently judged
 // by whichever the map handed over first.
 func TestAmbiguousOverrideTagsRefuse(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, twoOverrideConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "double tagged",
@@ -299,6 +304,7 @@ func TestAmbiguousOverrideTagsRefuse(t *testing.T) {
 // would resolve `hotfix` (TODO -> DONE, exit 0) and some `experimental`
 // (TODO -> SKIPPED, rejected).
 func TestAmbiguousOverrideRefusalIsDeterministic(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, twoOverrideConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "double tagged",
@@ -345,6 +351,7 @@ func overrideNamesIn(out string) string {
 // that reaches IN_PROGRESS has no override rules governing it. It must
 // fall back to the base machine, not dead-end.
 func TestUnruledStatusFallsBackToBase(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, strandingConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "narrow flow", "--tag", "narrow")
@@ -371,6 +378,7 @@ func TestUnruledStatusFallsBackToBase(t *testing.T) {
 // allows TODO -> SKIPPED. If the fallback were a merge rather than a
 // per-status carve-out, SKIPPED would leak in.
 func TestOverrideRuledStatusDoesNotMerge(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, strandingConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "narrow flow", "--tag", "narrow")
@@ -389,6 +397,7 @@ func TestOverrideRuledStatusDoesNotMerge(t *testing.T) {
 // did before overrides were wired: the built-in rules, the built-in
 // message, and no mention of tags anywhere.
 func TestNoWorkflowsConfiguredIsUnchanged(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, defaultStatusConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "plain", "--tag", "hotfix")
@@ -417,6 +426,7 @@ func TestNoWorkflowsConfiguredIsUnchanged(t *testing.T) {
 // refuses every transition for that tag with a message pointing at the
 // transition rather than the config.
 func TestOverrideRuleUnknownStatusRejectedAtConfig(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, badOverrideConfig)
 
 	out, code := runTLC(t, bin, home, env, "task", "create", "probe")
@@ -485,6 +495,7 @@ task:
 // override that honored only the spelling the config happened to use
 // would put the two tag subsystems into disagreement.
 func TestOverrideTagMatchesRegardlessOfCase(t *testing.T) {
+	t.Parallel()
 	for _, tag := range []string{"Hotfix", "hotfix", "HOTFIX"} {
 		t.Run(tag, func(t *testing.T) {
 			bin, home, env := statusVocabFixture(t, mixedCaseOverrideConfig)
@@ -523,6 +534,7 @@ func TestOverrideTagMatchesRegardlessOfCase(t *testing.T) {
 // separate keys with contradictory rules, and a task carrying one must
 // never be judged by the other.
 func TestDistinctOverrideTagsDoNotCollide(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, collidingTagConfig)
 
 	// `Hotfix` allows TODO -> DONE and nothing else.

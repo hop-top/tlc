@@ -15,6 +15,7 @@ import (
 )
 
 func TestInit_RegistersResolvedDatabase(t *testing.T) {
+	t.Parallel()
 	f := newInitDryRunFixture(t)
 
 	if out, code := f.run(t, "init"); code != 0 {
@@ -30,6 +31,7 @@ func TestInit_RegistersResolvedDatabase(t *testing.T) {
 }
 
 func TestInit_DBPathFlagIsRegisteredAbsolute(t *testing.T) {
+	t.Parallel()
 	f := newInitDryRunFixture(t)
 
 	if out, code := f.run(t, "init", "--db-path", "data/probe.sqlite"); code != 0 {
@@ -47,6 +49,7 @@ func TestInit_DBPathFlagIsRegisteredAbsolute(t *testing.T) {
 }
 
 func TestInit_ReconnectRepointsStaleRow(t *testing.T) {
+	t.Parallel()
 	f := newInitDryRunFixture(t)
 	if out, code := f.run(t, "init"); code != 0 {
 		t.Fatalf("init exit %d:\n%s", code, out)
@@ -77,6 +80,7 @@ func TestInit_ReconnectRepointsStaleRow(t *testing.T) {
 }
 
 func TestInitDryRun_RegistryLineNamesResolvedDatabase(t *testing.T) {
+	t.Parallel()
 	f := newInitDryRunFixture(t)
 	if out, code := f.run(t, "init"); code != 0 {
 		t.Fatalf("init exit %d:\n%s", code, out)

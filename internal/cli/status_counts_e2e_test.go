@@ -83,6 +83,7 @@ func statusFixture(t *testing.T) (bin, cwd string, env []string) {
 // TestStatus_CountsAreNotCapped asserts the printed counts describe the
 // whole match set, not the slice a cap happened to return.
 func TestStatus_CountsAreNotCapped(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env := statusFixture(t)
 
 	out, code := runTLC(t, bin, cwd, env, "status")
@@ -119,6 +120,7 @@ func TestStatus_CountsAreNotCapped(t *testing.T) {
 // TestStatus_OverdueCountsWholeMatchSet pins the overdue line, the count
 // that was demonstrably wrong on real data.
 func TestStatus_OverdueCountsWholeMatchSet(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env := statusFixture(t)
 
 	out, code := runTLC(t, bin, cwd, env, "status")
@@ -252,6 +254,7 @@ func TestWriteStatusSnapshot_WritesEverythingOnSuccess(t *testing.T) {
 // TestStatus_SnapshotOrderIsStable pins the printed shape, so gathering
 // before writing did not reorder the report.
 func TestStatus_SnapshotOrderIsStable(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env := statusFixture(t)
 
 	out, code := runTLC(t, bin, cwd, env, "status")

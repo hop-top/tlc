@@ -34,6 +34,7 @@ func confirmGateExitCode(t *testing.T, bin, cwd string, env []string, args ...st
 // destructive commands return UNAUTHORIZED (exit 5) when invoked in a
 // non-TTY context without --confirm.
 func TestConfirmGate_NonTTYRefuses(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("non-TTY pipe assumptions are unix-only")
 	}
@@ -73,6 +74,7 @@ func TestConfirmGate_NonTTYRefuses(t *testing.T) {
 // The downstream RunE may still fail (target not found etc.), but the
 // exit code must not be 5 (UNAUTHORIZED).
 func TestConfirmGate_NonTTYProceedsWithConfirmYes(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("non-TTY pipe assumptions are unix-only")
 	}
@@ -104,6 +106,7 @@ func TestConfirmGate_NonTTYProceedsWithConfirmYes(t *testing.T) {
 // "skip" flags continue to work — the bridge must translate them into
 // --confirm=yes before the kit gate runs.
 func TestConfirmGate_LocalFlagBridges(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("non-TTY pipe assumptions are unix-only")
 	}

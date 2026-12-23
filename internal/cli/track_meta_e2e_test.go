@@ -39,6 +39,7 @@ func writePlanFile(t *testing.T, dir, name string) string {
 }
 
 func TestTrackMetaCLI_CreateWithMeta(t *testing.T) {
+	t.Parallel()
 	bin, home, env := effortVocabFixture(t, defaultEffortConfig)
 
 	runTLCOK(t, bin, home, env, "track", "create", "With meta", "--id", "with-meta",
@@ -51,6 +52,7 @@ func TestTrackMetaCLI_CreateWithMeta(t *testing.T) {
 }
 
 func TestTrackMetaCLI_UpdateSetOverwriteUnset(t *testing.T) {
+	t.Parallel()
 	bin, home, env := effortVocabFixture(t, defaultEffortConfig)
 
 	runTLCOK(t, bin, home, env, "track", "create", "Meta track", "--id", "meta-track",
@@ -89,6 +91,7 @@ func TestTrackMetaCLI_UpdateSetOverwriteUnset(t *testing.T) {
 }
 
 func TestTrackMetaCLI_UpdateKeepsInternalKeys(t *testing.T) {
+	t.Parallel()
 	bin, home, env := effortVocabFixture(t, defaultEffortConfig)
 	plan := writePlanFile(t, home, "p.md")
 
@@ -111,6 +114,7 @@ func TestTrackMetaCLI_UpdateKeepsInternalKeys(t *testing.T) {
 }
 
 func TestTrackMetaCLI_ReservedKeysRejected(t *testing.T) {
+	t.Parallel()
 	bin, home, env := effortVocabFixture(t, defaultEffortConfig)
 
 	// Rejected on create, and nothing is written.
@@ -159,6 +163,7 @@ func TestTrackMetaCLI_ReservedKeysRejected(t *testing.T) {
 }
 
 func TestTrackMetaCLI_BadInput(t *testing.T) {
+	t.Parallel()
 	bin, home, env := effortVocabFixture(t, defaultEffortConfig)
 
 	if out, code := runTLC(t, bin, home, env, "track", "create", "X", "--meta", "novalue"); code == 0 {
@@ -179,6 +184,7 @@ func TestTrackMetaCLI_BadInput(t *testing.T) {
 }
 
 func TestTrackMetaCLI_UpdateDryRun(t *testing.T) {
+	t.Parallel()
 	bin, home, env := effortVocabFixture(t, defaultEffortConfig)
 
 	runTLCOK(t, bin, home, env, "track", "create", "Dry", "--id", "dry-track", "--meta", "a=1")
@@ -210,6 +216,7 @@ func trackSlugsFromList(t *testing.T, out string) []string {
 }
 
 func TestTrackMetaCLI_ListFilter(t *testing.T) {
+	t.Parallel()
 	bin, home, env := effortVocabFixture(t, defaultEffortConfig)
 
 	runTLCOK(t, bin, home, env, "track", "create", "One", "--id", "one-track", "--meta", "owner=ana", "--meta", "env=prod")

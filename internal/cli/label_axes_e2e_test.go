@@ -137,6 +137,7 @@ func labelNames(ls []seededLabel) map[string]string {
 // the full type axis, the priority aliases the plugins emit, every
 // effort, the active status, and no bare label anywhere.
 func TestLabelInitDefaultAxes(t *testing.T) {
+	t.Parallel()
 	got := labelNames(runLabelInit(t, defaultLabelConfig))
 
 	want := []string{
@@ -164,6 +165,7 @@ func TestLabelInitDefaultAxes(t *testing.T) {
 // in the config file, and the forbidden ones are precisely what a
 // hardcoded list would emit.
 func TestLabelInitCustomStatusVocabulary(t *testing.T) {
+	t.Parallel()
 	got := labelNames(runLabelInit(t, customLabelStatusConfig))
 
 	// Non-terminal, non-initial statuses get a label.
@@ -204,6 +206,7 @@ func TestLabelInitCustomStatusVocabulary(t *testing.T) {
 // needs its own case: a declared hex passes through, a declared name
 // resolves, and neither is the old hardcoded 1D76DB by accident.
 func TestLabelInitStatusColoursFollowConfig(t *testing.T) {
+	t.Parallel()
 	got := labelNames(runLabelInit(t, customLabelStatusConfig))
 
 	if c := got["status:doing"]; c != "FF00AA" {
@@ -219,6 +222,7 @@ func TestLabelInitStatusColoursFollowConfig(t *testing.T) {
 // TestLabelInitCustomPriorityVocabulary: a renamed priority vocabulary
 // must reach the labels, and P0-P3's aliases must not survive it.
 func TestLabelInitCustomPriorityVocabulary(t *testing.T) {
+	t.Parallel()
 	got := labelNames(runLabelInit(t, customLabelPriorityConfig))
 
 	for _, w := range []string{"priority:urgent", "priority:normal", "priority:later"} {
@@ -241,6 +245,7 @@ func TestLabelInitCustomPriorityVocabulary(t *testing.T) {
 // alphabetical order (LATER, NORMAL, URGENT) is its exact reverse — a
 // sorted axis would present the least urgent priority first.
 func TestLabelInitPriorityOrderIsRank(t *testing.T) {
+	t.Parallel()
 	var seen []string
 	for _, l := range runLabelInit(t, customLabelPriorityConfig) {
 		if strings.HasPrefix(l.name, "priority:") {
@@ -263,6 +268,7 @@ func TestLabelInitPriorityOrderIsRank(t *testing.T) {
 // hex digits, and a name leaking through unresolved makes GitHub reject
 // the label.
 func TestLabelInitColoursAreHex(t *testing.T) {
+	t.Parallel()
 	hex := regexp.MustCompile(`^[0-9A-Fa-f]{6}$`)
 	for _, cfg := range []string{
 		defaultLabelConfig, customLabelStatusConfig, customLabelPriorityConfig,
@@ -279,6 +285,7 @@ func TestLabelInitColoursAreHex(t *testing.T) {
 // sets through the real command, so generating the shared axes cannot
 // regress the part of `label init` that already worked.
 func TestLabelInitDomainSetsPerType(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, defaultLabelConfig)
 
 	cases := map[string][]string{
@@ -313,6 +320,7 @@ func TestLabelInitDomainSetsPerType(t *testing.T) {
 // the presence of individual names cannot, because the generic set is a
 // subset of what several types legitimately emit.
 func TestLabelInitTypeIsNotIgnored(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, defaultLabelConfig)
 
 	domainsFor := func(pType string) []string {
@@ -352,6 +360,7 @@ func TestLabelInitTypeIsNotIgnored(t *testing.T) {
 // but they were declared constants, and the constants are what a future
 // contributor copies into it.
 func TestLabelInitHelpNamesOnlyWorkingTypes(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, defaultLabelConfig)
 	out := runTLCOK(t, bin, home, env, "label", "init", "--help")
 
@@ -374,6 +383,7 @@ func TestLabelInitHelpNamesOnlyWorkingTypes(t *testing.T) {
 // `label templates` enumerates the built-in templates, and generation
 // must not break its grouping or drop a type.
 func TestLabelTemplatesListsEveryType(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, defaultLabelConfig)
 	out := runTLCOK(t, bin, home, env, "label", "templates")
 
@@ -404,6 +414,7 @@ func TestLabelTemplatesListsEveryType(t *testing.T) {
 // project types, which reads like a static listing — exactly the kind of
 // path that would keep a hardcoded axis after `label init` was fixed.
 func TestLabelTemplatesFollowsCustomVocabulary(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customLabelStatusConfig)
 	out := runTLCOK(t, bin, home, env, "label", "templates")
 

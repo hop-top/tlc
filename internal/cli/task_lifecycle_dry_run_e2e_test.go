@@ -245,6 +245,7 @@ func lifecycleDryRunCases() []dryRunCase {
 // all ten commands: after a dry run the task must be byte-identical to
 // what it was before, log count included.
 func TestTaskLifecycleDryRunWritesNothing(t *testing.T) {
+	t.Parallel()
 	for _, tc := range lifecycleDryRunCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := tc.config
@@ -294,6 +295,7 @@ func TestTaskLifecycleDryRunWritesNothing(t *testing.T) {
 // batch, so a preview that stopped after the first resolved task would
 // under-report what a real run does.
 func TestTaskLifecycleDryRunPreviewsEveryTask(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 	runTLCOK(t, bin, home, env, "task", "create", "batch one")
 	runTLCOK(t, bin, home, env, "task", "create", "batch two")
@@ -325,6 +327,7 @@ func TestTaskLifecycleDryRunPreviewsEveryTask(t *testing.T) {
 // The seeded vocabulary forbids TODO -> DONE (TODO: [IN_PROGRESS]), so a
 // bare `complete` on a fresh task is refused on the real path.
 func TestTaskLifecycleDryRunStillRefusesInvalidTransitions(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 	runTLCOK(t, bin, home, env, "task", "create", "transition probe")
 
@@ -338,6 +341,7 @@ func TestTaskLifecycleDryRunStillRefusesInvalidTransitions(t *testing.T) {
 // the note gates: `unassign` and `reopen` refuse without --note, and a
 // preview must be refused by exactly what refuses the real run.
 func TestTaskLifecycleDryRunStillRequiresNote(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{
 		{"task", "unassign", "T-0001"},
 		{"task", "reopen", "T-0001"},
@@ -363,6 +367,7 @@ func TestTaskLifecycleDryRunStillRequiresNote(t *testing.T) {
 // The projection file must not appear at all: nothing before the dry run
 // wrote one, so its existence afterwards can only come from the dry run.
 func TestTaskLifecycleDryRunSkipsProjection(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 	runTLCOK(t, bin, home, env, "task", "create", "projection probe")
 
@@ -386,6 +391,7 @@ func TestTaskLifecycleDryRunSkipsProjection(t *testing.T) {
 // before anything else is persisted. A preview that created it would
 // leave a real track behind for an edit that never happened.
 func TestTaskUpdateDryRunDoesNotAutoCreateTrack(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 	runTLCOK(t, bin, home, env, "task", "create", "track probe")
 
@@ -406,6 +412,7 @@ func TestTaskUpdateDryRunDoesNotAutoCreateTrack(t *testing.T) {
 // rewrites the most recent log row in place through UpdateLogNote, a
 // write no guard on the field-change path can see.
 func TestTaskUpdateAmendDryRunWritesNothing(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 	runTLCOK(t, bin, home, env, "task", "create", "amend probe")
 	runTLCOK(t, bin, home, env, "task", "update", "T-0001", "--note", "original note")
@@ -435,6 +442,7 @@ func TestTaskUpdateAmendDryRunWritesNothing(t *testing.T) {
 // in force under the flag: amending a DONE task requires --force, and a
 // preview must be refused by exactly what refuses the real amend.
 func TestTaskUpdateAmendDryRunStillRefusesTerminal(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 	runTLCOK(t, bin, home, env, "task", "create", "terminal amend probe")
 	runTLCOK(t, bin, home, env, "task", "claim", "T-0001")
@@ -450,6 +458,7 @@ func TestTaskUpdateAmendDryRunStillRefusesTerminal(t *testing.T) {
 // TestTaskLifecycleDryRunExitsZero states the contract plainly: a
 // successful preview is a success.
 func TestTaskLifecycleDryRunExitsZero(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 	runTLCOK(t, bin, home, env, "task", "create", "exit probe")
 

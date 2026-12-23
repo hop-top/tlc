@@ -95,6 +95,7 @@ func showPriority(t *testing.T, bin, home string, env []string, id string) strin
 // TestConfiguredPriorityAccepted is the headline regression: a priority
 // that exists only in the user's config must be accepted on write.
 func TestConfiguredPriorityAccepted(t *testing.T) {
+	t.Parallel()
 	bin, home, env := priorityVocabFixture(t, customPriorityConfig)
 
 	out, code := runTLC(t, bin, home, env, "task", "create", "fix it", "-p", "URGENT")
@@ -118,6 +119,7 @@ func TestConfiguredPriorityAccepted(t *testing.T) {
 // with URGENT declared that the built-ins they no longer have are the
 // only legal values.
 func TestUnknownPriorityNamesConfiguredSet(t *testing.T) {
+	t.Parallel()
 	bin, home, env := priorityVocabFixture(t, customPriorityConfig)
 
 	out, code := runTLC(t, bin, home, env, "task", "create", "bogus", "-p", "P0")
@@ -144,6 +146,7 @@ func TestUnknownPriorityNamesConfiguredSet(t *testing.T) {
 // any config file is read, so the configured vocabulary reaches --help
 // and the shell only via the post-config restamp.
 func TestConfiguredPriorityInHelpAndCompletion(t *testing.T) {
+	t.Parallel()
 	bin, home, env := priorityVocabFixture(t, customPriorityConfig)
 
 	help := runTLCOK(t, bin, home, env, "task", "create", "--help")
@@ -176,6 +179,7 @@ func TestConfiguredPriorityInHelpAndCompletion(t *testing.T) {
 // is what stops the config-driven canon from quietly costing existing
 // users their shorthands.
 func TestDefaultPriorityVocabularyUnchanged(t *testing.T) {
+	t.Parallel()
 	bin, home, env := priorityVocabFixture(t, defaultPriorityConfig)
 
 	cases := []struct {
@@ -233,6 +237,7 @@ func TestDefaultPriorityVocabularyUnchanged(t *testing.T) {
 // is optional, and "unset" must stay a distinct third state rather than
 // collapsing into the least urgent value.
 func TestPriorityOptional(t *testing.T) {
+	t.Parallel()
 	bin, home, env := priorityVocabFixture(t, customPriorityConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "no priority here")
@@ -258,6 +263,7 @@ func TestPriorityOptional(t *testing.T) {
 // Unset sorts last in BOTH directions: "never triaged" is not a rank, and
 // it must not outrank a task the user deliberately marked least urgent.
 func TestPrioritySortUsesConfiguredRank(t *testing.T) {
+	t.Parallel()
 	bin, home, env := priorityVocabFixture(t, customPriorityConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "later task", "-p", "LATER")
@@ -286,6 +292,7 @@ func TestPrioritySortUsesConfiguredRank(t *testing.T) {
 // convenience, so a stale key is a reason to tell the user, not a reason
 // to refuse to run every command in the tool.
 func TestOutOfVocabularySchedulingKeyRejected(t *testing.T) {
+	t.Parallel()
 	bin, home, env := priorityVocabFixture(t, badSchedulingConfig)
 
 	out, code := runTLC(t, bin, home, env, "task", "create", "probe")
@@ -306,6 +313,7 @@ func TestOutOfVocabularySchedulingKeyRejected(t *testing.T) {
 // — which it was, because viper lower-cases map keys and the lookup
 // interpolated the canonical spelling.
 func TestInVocabularySchedulingKeyApplies(t *testing.T) {
+	t.Parallel()
 	bin, home, env := priorityVocabFixture(t, goodSchedulingConfig)
 
 	out, code := runTLC(t, bin, home, env, "task", "create", "urgent thing", "-p", "P0")

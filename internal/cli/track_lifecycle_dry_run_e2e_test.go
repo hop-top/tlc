@@ -127,6 +127,7 @@ func dryRunSeedTrack(t *testing.T, bin, home string, env []string, title string)
 // `track update`: it called svc.UpdateTrack unconditionally, so the row
 // changed and the output said "Updated track <slug>".
 func TestTrackUpdateDryRunWritesNothing(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 	slug := dryRunSeedTrack(t, bin, home, env, "probe track")
 
@@ -155,6 +156,7 @@ func TestTrackUpdateDryRunWritesNothing(t *testing.T) {
 // run, so it must be refused on a preview too — otherwise the preview
 // reports success for an update that cannot happen.
 func TestTrackUpdateDryRunStillValidates(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 	slug := dryRunSeedTrack(t, bin, home, env, "probe track")
 
@@ -169,6 +171,7 @@ func TestTrackUpdateDryRunStillValidates(t *testing.T) {
 // half: pending -> archived is not a legal track transition, and the
 // preview must be refused by exactly what would refuse the real run.
 func TestTrackUpdateDryRunRefusesIllegalTransition(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 	slug := dryRunSeedTrack(t, bin, home, env, "probe track")
 
@@ -187,6 +190,7 @@ func TestTrackUpdateDryRunRefusesIllegalTransition(t *testing.T) {
 // a dry run that only suppressed the track write would still create
 // every task in the plan.
 func TestTrackUpdateAddPlanDryRunCreatesNoTasks(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 	slug := dryRunSeedTrack(t, bin, home, env, "plan track")
 
@@ -217,6 +221,7 @@ func TestTrackUpdateAddPlanDryRunCreatesNoTasks(t *testing.T) {
 // TestTrackDeleteDryRunWritesNothing: delete removed the row and said
 // "Deleted track <slug>".
 func TestTrackDeleteDryRunWritesNothing(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 	slug := dryRunSeedTrack(t, bin, home, env, "probe track")
 
@@ -243,6 +248,7 @@ func TestTrackDeleteDryRunWritesNothing(t *testing.T) {
 // transaction the dry run never reaches. A preview that skipped it
 // would report a would-delete for a delete that cannot happen.
 func TestTrackDeleteDryRunRefusesLinkedTasks(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 	slug := dryRunSeedTrack(t, bin, home, env, "probe track")
 	runTLCOK(t, bin, home, env, "task", "create", "linked one", "--track", slug)
@@ -263,6 +269,7 @@ func TestTrackDeleteDryRunRefusesLinkedTasks(t *testing.T) {
 // archive is legal. It then wrote: abandoned -> archived, exit 0,
 // "Archived track <slug>".
 func TestTrackArchiveDryRunWritesNothing(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 	slug := dryRunSeedTrack(t, bin, home, env, "probe track")
 
@@ -290,6 +297,7 @@ func TestTrackArchiveDryRunWritesNothing(t *testing.T) {
 // archive the state machine would refuse must be refused too, rather
 // than reporting a would-archive that cannot happen.
 func TestTrackArchiveDryRunRefusesIllegalTransition(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 	slug := dryRunSeedTrack(t, bin, home, env, "probe track")
 
@@ -308,6 +316,7 @@ func TestTrackArchiveDryRunRefusesIllegalTransition(t *testing.T) {
 // linked non-terminal task. Under --dry-run it did both — two TODO
 // tasks came back SKIPPED with no way to undo them.
 func TestTrackAbandonDryRunSkipsNoTasks(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 	slug := dryRunSeedTrack(t, bin, home, env, "blast track")
 
@@ -349,6 +358,7 @@ func TestTrackAbandonDryRunSkipsNoTasks(t *testing.T) {
 // test pins that it is still reached on a dry run rather than skipped
 // as "no side effects, no confirmation needed".
 func TestTrackAbandonDryRunRefusedByConfirmation(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 	slug := dryRunSeedTrack(t, bin, home, env, "blast track")
 	runTLCOK(t, bin, home, env, "task", "create", "linked one", "--track", slug)

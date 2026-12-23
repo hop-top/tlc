@@ -75,6 +75,7 @@ func runTLCPTY(t *testing.T, bin, cwd string, env []string, args ...string) stri
 // table on TTY, plain tabwriter on pipe; row content identical once
 // ANSI is stripped.
 func TestStyledTable_TTYAndNonTTYContentIdentity(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("creack/pty is unix-only")
 	}

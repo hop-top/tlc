@@ -22,6 +22,7 @@ import (
 // exit code — the bug exited 0 while writing, so a code check alone
 // would have passed against the defect.
 func TestTaskCreateDryRunWritesNothing(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "seed one")
@@ -54,6 +55,7 @@ func TestTaskCreateDryRunWritesNothing(t *testing.T) {
 // reached storage would burn T-0002 and leave the next real create at
 // T-0003 — a gap in the alias sequence with no task behind it.
 func TestTaskCreateDryRunDoesNotConsumeSeq(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "first real")
@@ -70,6 +72,7 @@ func TestTaskCreateDryRunDoesNotConsumeSeq(t *testing.T) {
 // so an input the real path would refuse must be refused here too —
 // otherwise --dry-run reports success for a create that cannot happen.
 func TestTaskCreateDryRunStillValidates(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 
 	out, code := runTLC(t, bin, home, env,

@@ -158,6 +158,7 @@ task:
 // WONTFIX. A command that reached for core.StatusCancelled would fail here
 // with "unknown status: SKIPPED", because SKIPPED is not declared.
 func TestSkipResolvesRoleNotName(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, wontfixConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "abandon me", "--status", "OPEN")
@@ -187,6 +188,7 @@ func TestSkipResolvesRoleNotName(t *testing.T) {
 // because it happens to be the other terminal status would move a task
 // somewhere the user never nominated.
 func TestSkipRefusesWithoutASkipTarget(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, noSkipRoleConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "no target", "--status", "OPEN")
@@ -212,6 +214,7 @@ func TestSkipRefusesWithoutASkipTarget(t *testing.T) {
 // TestSkipNameFallbackWarns covers the documented compatibility path: a
 // config predating the role still works, and says so.
 func TestSkipNameFallbackWarns(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, legacySkippedNameConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "legacy shape")
@@ -236,6 +239,7 @@ func TestSkipNameFallbackWarns(t *testing.T) {
 // TestSkipRespectsStateMachine guards the other half: the role says WHERE
 // skip goes, the state machine still says WHETHER it may.
 func TestSkipRespectsStateMachine(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, noSkipTransitionConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "rule bound", "--status", "OPEN")
@@ -263,6 +267,7 @@ func TestSkipRespectsStateMachine(t *testing.T) {
 // declare nothing: the built-in SKIPPED is now declared with role
 // "skipped", so this must resolve by role and never warn.
 func TestSkipDefaultVocabulary(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, defaultStatusConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "default shape")
@@ -287,6 +292,7 @@ func TestSkipDefaultVocabulary(t *testing.T) {
 // — and this pins that: it runs under the WONTFIX vocabulary and must
 // behave identically.
 func TestBlockUnblockThroughRealBinary(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, wontfixConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "block me", "--status", "OPEN")
@@ -323,6 +329,7 @@ func TestBlockUnblockThroughRealBinary(t *testing.T) {
 // TestUpdateBlockedFlagsStillWork is the escape-hatch contract from the
 // scope boundary: adding commands must not remove the flags scripts use.
 func TestUpdateBlockedFlagsStillWork(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, defaultStatusConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "flag path")

@@ -246,6 +246,7 @@ func stripANSI(s string) string {
 // them proves a stored NULL track_id or an empty tags column arrives as
 // the "unset" the grouper recognizes.
 func TestE2EGroupByEachKeyRendersExpectedGroups(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env := groupFixture(t)
 
 	cases := []struct {
@@ -300,6 +301,7 @@ func TestE2EGroupByEachKeyRendersExpectedGroups(t *testing.T) {
 // report "heading 0 wrong" for a defect whose real name is "the typeid
 // leaked into the UI".
 func TestE2EGroupByTrackShowsTitlesNotTypeIDs(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env := groupFixture(t)
 	out := stripANSI(runTLCOK(t, bin, cwd, env, groupListArgs("--group-by", "track")...))
 
@@ -331,6 +333,7 @@ func TestE2EGroupByTrackShowsTitlesNotTypeIDs(t *testing.T) {
 // slice it controls; nothing below this proves the tags column
 // round-trips into the same membership.
 func TestE2EGroupByTagDuplicatesAndReportsDistinct(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env := groupFixture(t)
 	out := stripANSI(runTLCOK(t, bin, cwd, env, groupListArgs("--group-by", "tag")...))
 
@@ -355,6 +358,7 @@ func TestE2EGroupByTagDuplicatesAndReportsDistinct(t *testing.T) {
 // footer rule: when rows and distinct tasks agree the line states
 // nothing and must not print.
 func TestE2EGroupByWithoutDuplicationOmitsFooter(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env := groupFixture(t)
 	out := runTLCOK(t, bin, cwd, env, groupListArgs("--group-by", "assignee")...)
 
@@ -367,6 +371,7 @@ func TestE2EGroupByWithoutDuplicationOmitsFooter(t *testing.T) {
 // begins with "(", which sorts ahead of every letter, so a plain sort
 // opens the listing with the least informative section.
 func TestE2ENoneGroupSortsLast(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env := groupFixture(t)
 
 	for _, key := range []string{"track", "assignee", "tag"} {
@@ -389,6 +394,7 @@ func TestE2ENoneGroupSortsLast(t *testing.T) {
 // states nothing and an unconditional annotation stops meaning "there is
 // more".
 func TestE2EGroupLimitCapsRowsAndMarksTruncation(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env := groupFixture(t)
 	out := stripANSI(runTLCOK(t, bin, cwd, env,
 		groupListArgs("--group-by", "track", "--group-limit", "2")...))
@@ -415,6 +421,7 @@ func TestE2EGroupLimitCapsRowsAndMarksTruncation(t *testing.T) {
 // Accepting it would exit 0 having done nothing, leaving the user
 // believing a cap applied.
 func TestE2EGroupLimitWithoutGroupByIsRejected(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env := groupFixture(t)
 	out, code := runTLC(t, bin, cwd, env, groupListArgs("--group-limit", "2")...)
 
@@ -431,6 +438,7 @@ func TestE2EGroupLimitWithoutGroupByIsRejected(t *testing.T) {
 // about the SHAPE, and a substring check would pass on a payload that
 // merely mentions the right words.
 func TestE2EGroupedJSONNestsGroups(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env := groupFixture(t)
 	out := runTLCOK(t, bin, cwd, env,
 		groupListArgs("--group-by", "track", "-f", "json")...)
@@ -470,6 +478,7 @@ func TestE2EGroupedJSONNestsGroups(t *testing.T) {
 // break all of them at once, and `jq '.[]'` fails on an object exactly
 // the way it failed on the null the empty-list fix removed.
 func TestE2EUngroupedJSONStaysAFlatArray(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env := groupFixture(t)
 	out := runTLCOK(t, bin, cwd, env, groupListArgs("-f", "json")...)
 
@@ -491,6 +500,7 @@ func TestE2EUngroupedJSONStaysAFlatArray(t *testing.T) {
 // an aggregate; `-f summary` and `--format counters` leave those bools
 // false, and a gate keyed on them would let exactly those through.
 func TestE2EGroupByWithAggregateIsRejected(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env := groupFixture(t)
 
 	for _, extra := range [][]string{
@@ -519,6 +529,7 @@ func TestE2EGroupByWithAggregateIsRejected(t *testing.T) {
 // a map-ordered implementation can pass a unit test that loops. Separate
 // subprocesses genuinely re-roll it.
 func TestE2EGroupOrderingIsStableAcrossRuns(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env := groupFixture(t)
 
 	for _, key := range []string{"track", "assignee", "tag", "status"} {

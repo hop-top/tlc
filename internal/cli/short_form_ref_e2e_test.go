@@ -48,6 +48,7 @@ func seedShortFormProjects(t *testing.T, f globalRegistryFixture) {
 }
 
 func TestShortFormRef_ShowResolvesLikeTypeID(t *testing.T) {
+	t.Parallel()
 	f := newGlobalRegistryFixture(t)
 	seedShortFormProjects(t, f)
 	for _, tc := range []struct{ name, ref, want string }{
@@ -69,6 +70,7 @@ func TestShortFormRef_ShowResolvesLikeTypeID(t *testing.T) {
 }
 
 func TestShortFormRef_UnknownSeqIsNotFoundNamingProject(t *testing.T) {
+	t.Parallel()
 	f := newGlobalRegistryFixture(t)
 	seedShortFormProjects(t, f)
 	for _, ref := range []string{"org/target/T-0099", "org/gproj/T-0099"} {
@@ -86,6 +88,7 @@ func TestShortFormRef_UnknownSeqIsNotFoundNamingProject(t *testing.T) {
 }
 
 func TestShortFormRef_UnregisteredProjectNamesGlobalRegistry(t *testing.T) {
+	t.Parallel()
 	f := newGlobalRegistryFixture(t)
 	out, code := f.run(t, "task", "show", "org/nowhere/T-0001")
 	if code != ExitNotFound || !strings.Contains(out, "global registry") {
@@ -94,6 +97,7 @@ func TestShortFormRef_UnregisteredProjectNamesGlobalRegistry(t *testing.T) {
 }
 
 func TestShortFormRef_AddBlockedByAcceptsShortForms(t *testing.T) {
+	t.Parallel()
 	for _, ref := range []string{
 		"org/target/T-0001", "tlc://org/target/T-0001",
 		"org/gproj/T-0001", "tlc://org/gproj/T-0001",

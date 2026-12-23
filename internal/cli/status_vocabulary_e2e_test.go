@@ -157,6 +157,7 @@ func statusVocabFixture(t *testing.T, template string) (bin, home string, env []
 // NormalizeStatus with `unknown status "IN_REVIEW"`, never reaching the
 // workflow engine that already understood the value.
 func TestConfiguredStatusAccepted(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "review me")
@@ -180,6 +181,7 @@ func TestConfiguredStatusAccepted(t *testing.T) {
 // CONFIGURED vocabulary. A message still naming the built-in four would
 // tell a user with IN_REVIEW declared that their own status is illegal.
 func TestUnknownStatusNamesConfiguredSet(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 	runTLCOK(t, bin, home, env, "task", "create", "bogus probe")
 
@@ -201,6 +203,7 @@ func TestUnknownStatusNamesConfiguredSet(t *testing.T) {
 // opening the vocabulary must not open the transition rules with it. The
 // config forbids TODO -> DONE, and that refusal has to survive.
 func TestStateMachineStillEnforced(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 	runTLCOK(t, bin, home, env, "task", "create", "rule probe")
 
@@ -218,6 +221,7 @@ func TestStateMachineStillEnforced(t *testing.T) {
 // matching included. This is what stops the config-driven canon from
 // quietly costing existing users their shorthands.
 func TestDefaultVocabularyUnchanged(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, defaultStatusConfig)
 
 	cases := []struct {
@@ -267,6 +271,7 @@ func TestDefaultVocabularyUnchanged(t *testing.T) {
 // --help and the shell only via the post-config restamp. Without it a user
 // is told their own status is not a legal value for the flag.
 func TestConfiguredStatusInHelpAndCompletion(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, customStatusConfig)
 
 	help := runTLCOK(t, bin, home, env, "task", "update", "--help")
@@ -338,6 +343,7 @@ func lastVocabTaskID(t *testing.T, bin, cwd string, env []string) string {
 // needed the user to type something unusual, this one needed them to
 // type nothing.
 func TestBareListWorksWithoutInProgress(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, renamedStatusConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "still open")
@@ -364,6 +370,7 @@ func TestBareListWorksWithoutInProgress(t *testing.T) {
 // exited 0 and simply omitted the user's in-flight work. A user would
 // see a plausible graph that was missing rows.
 func TestBareGraphWorksWithoutInProgress(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, renamedStatusConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "still open")
@@ -387,6 +394,7 @@ func TestBareGraphWorksWithoutInProgress(t *testing.T) {
 // that resolved to the whole vocabulary would pass the two tests above
 // while quietly changing what `task list` means.
 func TestDefaultFilterExcludesFinishedWork(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, renamedStatusConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "open one")
@@ -413,6 +421,7 @@ func TestDefaultFilterExcludesFinishedWork(t *testing.T) {
 // Hiding the second active status would be the same config-blind bug as
 // the literal, one config edit further along.
 func TestDefaultFilterIncludesEveryActiveStatus(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, twoActiveStatusConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "waiting")
@@ -449,6 +458,7 @@ func TestDefaultFilterIncludesEveryActiveStatus(t *testing.T) {
 // status order disagree: a sort that quietly stopped happening would
 // otherwise be invisible.
 func TestDefaultSortPutsActiveFirst(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, defaultStatusConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "aaa waiting")
@@ -466,6 +476,7 @@ func TestDefaultSortPutsActiveFirst(t *testing.T) {
 // produced "No tasks found." — indistinguishable from a genuinely empty
 // result — and aliases and lowercase input silently matched nothing.
 func TestGraphRejectsUndeclaredStatus(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, renamedStatusConfig)
 	runTLCOK(t, bin, home, env, "task", "create", "probe")
 

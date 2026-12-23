@@ -85,6 +85,7 @@ const vocabProbeUser = "vocab-probe-owner"
 // exit 0 would pass against the defect, which exits 0 by construction —
 // that is the whole defect.
 func TestStaleFindsActiveRoleTaskWithoutInProgress(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, staleRenamedStatusConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "under review")
@@ -107,6 +108,7 @@ func TestStaleFindsActiveRoleTaskWithoutInProgress(t *testing.T) {
 // pass the test above while quietly making finished work "stale" —
 // staleness is a statement about work that has not finished.
 func TestStaleStillExcludesFinishedWork(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, staleRenamedStatusConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "open one")
@@ -127,6 +129,7 @@ func TestStaleStillExcludesFinishedWork(t *testing.T) {
 // `task stale` under the built-in vocabulary, where the replaced literal
 // named exactly the two statuses the role derivation now yields.
 func TestStaleDefaultVocabularyUnchanged(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, staleDefaultStatusConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "waiting")
@@ -157,6 +160,7 @@ func TestStaleDefaultVocabularyUnchanged(t *testing.T) {
 // present: a fix that counted the task but dropped it from the preview
 // list would leave the two halves of the snapshot contradicting.
 func TestStatusCountsActiveRoleWithoutInProgress(t *testing.T) {
+	t.Parallel()
 	bin, home, env := vocabFixtureAs(t, renamedStatusConfig, vocabProbeUser)
 
 	runTLCOK(t, bin, home, env, "task", "create", "still open",
@@ -190,6 +194,7 @@ func TestStatusCountsActiveRoleWithoutInProgress(t *testing.T) {
 // counted, exactly as UnfinishedTaskStatuses includes both. Counting only
 // the first would be the same config-blind bug one config edit further on.
 func TestStatusCountsEveryActiveStatus(t *testing.T) {
+	t.Parallel()
 	bin, home, env := vocabFixtureAs(t, twoActiveStatusConfig, vocabProbeUser)
 
 	for _, title := range []string{"waiting", "in flight", "in review", "shipped"} {
@@ -220,6 +225,7 @@ func TestStatusCountsEveryActiveStatus(t *testing.T) {
 // `tlc status`: under the built-in vocabulary the role buckets must
 // resolve to exactly the two names the literals hardcoded.
 func TestStatusDefaultVocabularyUnchanged(t *testing.T) {
+	t.Parallel()
 	bin, home, env := vocabFixtureAs(t, defaultStatusConfig, vocabProbeUser)
 
 	for _, title := range []string{"waiting", "working", "shipped"} {
@@ -245,6 +251,7 @@ func TestStatusDefaultVocabularyUnchanged(t *testing.T) {
 // constants, so they were config-blind twice over, and the failure was
 // the same silent empty result.
 func TestTagFilterFindsActiveRoleTaskWithoutInProgress(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, renamedStatusConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "under review", "--tag", "probe")
@@ -263,6 +270,7 @@ func TestTagFilterFindsActiveRoleTaskWithoutInProgress(t *testing.T) {
 // default filter still means "unfinished", and --all-statuses is what
 // widens it.
 func TestTagFilterExcludesFinishedWorkByDefault(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, renamedStatusConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "open one", "--tag", "probe")
@@ -289,6 +297,7 @@ func TestTagFilterExcludesFinishedWorkByDefault(t *testing.T) {
 // the flag is registered at package init — before any config is read — so
 // it can only ever name the statuses this package happens to know.
 func TestTagHelpNamesNoStatuses(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, renamedStatusConfig)
 
 	help := runTLCOK(t, bin, home, env, "tag", "--help")
@@ -306,6 +315,7 @@ func TestTagHelpNamesNoStatuses(t *testing.T) {
 // TestTagFilterDefaultVocabularyUnchanged is the no-regression contract
 // for the tag filter under the built-in vocabulary.
 func TestTagFilterDefaultVocabularyUnchanged(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, defaultStatusConfig)
 
 	runTLCOK(t, bin, home, env, "task", "create", "waiting", "--tag", "probe")

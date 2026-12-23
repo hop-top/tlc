@@ -155,6 +155,7 @@ func TestTrackList_HasSlugColumn(t *testing.T) {
 // is never the one the reader consults. Only a real argv proves a user
 // typing `--cols id,slug` gets these columns.
 func TestTrackList_SlugColumnParticipatesInCols(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	cwd := t.TempDir()

@@ -7,6 +7,13 @@ package cli
 // had: the env builder set TLC_DB, which nothing reads (viper honors
 // TLC_STORAGE_DB_PATH), so tests believing themselves pinned to a temp DB
 // were resolving whatever DB the ambient config named.
+//
+// Tests built on these helpers run the binary in its own process with its
+// own HOME, XDG dirs and DB, so they share no in-process state and begin
+// with t.Parallel(): the serial in-process tests finish first, then the
+// subprocess tests run side by side. A test that also touches in-process
+// state (viper, cobra flag variables, the working directory, t.Setenv)
+// must stay serial.
 
 import (
 	"context"

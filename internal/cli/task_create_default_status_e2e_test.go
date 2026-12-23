@@ -132,6 +132,7 @@ func createdStatus(t *testing.T, bin, home string, env []string) string {
 // fails at the normaliser with `unknown status "TODO"`, because the user
 // declared no such status — create was rejected by the user's own config.
 func TestCreateHonoursConfiguredDefaultStatus(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, renamedVocabConfig)
 
 	out, code := runTLC(t, bin, home, env, "task", "create", "bare create")
@@ -149,6 +150,7 @@ func TestCreateHonoursConfiguredDefaultStatus(t *testing.T) {
 // default_status at all, the initial-role status answers. A fix that only
 // read task.default_status would fail here.
 func TestCreateFallsBackToInitialRole(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, renamedVocabNoDefaultConfig)
 
 	out, code := runTLC(t, bin, home, env, "task", "create", "no default key")
@@ -168,6 +170,7 @@ func TestCreateFallsBackToInitialRole(t *testing.T) {
 // This is the case that fails if the default_status consumer is removed
 // while the role fallback stays.
 func TestCreateDefaultStatusOutranksInitialRole(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, twoInitialConfig)
 
 	out, code := runTLC(t, bin, home, env, "task", "create", "two initials")
@@ -187,6 +190,7 @@ func TestCreateDefaultStatusOutranksInitialRole(t *testing.T) {
 // TestCreateExplicitStatusWins guards the other direction: making the
 // default configurable must not disarm the flag. Scripts pass --status.
 func TestCreateExplicitStatusWins(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, renamedVocabConfig)
 
 	out, code := runTLC(t, bin, home, env, "task", "create", "explicit", "--status", "WORKING")
@@ -207,6 +211,7 @@ func TestCreateExplicitStatusWins(t *testing.T) {
 // turn the validation off with it. The rejection must still name the
 // CONFIGURED vocabulary, not the built-in four.
 func TestCreateRejectsUnknownStatus(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, renamedVocabConfig)
 
 	out, code := runTLC(t, bin, home, env, "task", "create", "bogus", "--status", "NOSUCH")
@@ -228,6 +233,7 @@ func TestCreateRejectsUnknownStatus(t *testing.T) {
 // TODO. This is what stops the fix from being a behavior change for
 // every existing user.
 func TestCreateDefaultConfigUnchanged(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, defaultStatusConfig)
 
 	out, code := runTLC(t, bin, home, env, "task", "create", "plain")
@@ -246,6 +252,7 @@ func TestCreateDefaultConfigUnchanged(t *testing.T) {
 // merged config, so a user who renamed the vocabulary and never wrote the
 // key still failed validation against a value they never chose.
 func TestCreateNoPhantomDefaultStatusWarning(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, renamedVocabNoDefaultConfig)
 
 	out, code := runTLC(t, bin, home, env, "task", "create", "quiet please")
@@ -271,6 +278,7 @@ func TestCreateNoPhantomDefaultStatusWarning(t *testing.T) {
 // transition is illegal in the file and legal only via -c. It fails if
 // the usage helper ever goes back through the caching accessor.
 func TestCreateStatusUsageDoesNotPinConfig(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	dbPath := filepath.Join(home, "tasks.db")
@@ -303,6 +311,7 @@ func TestCreateStatusUsageDoesNotPinConfig(t *testing.T) {
 // The rendered default must track the user's vocabulary, and kit's
 // enum suffix must survive the rewrite.
 func TestCreateHelpNamesResolvedDefault(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, renamedVocabConfig)
 
 	out := runTLCOK(t, bin, home, env, "task", "create", "--help")

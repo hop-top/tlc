@@ -119,6 +119,7 @@ func (f adoptFixture) localHas(t *testing.T, id string) bool {
 }
 
 func TestAdoptLocal_DryRunReportsAndChangesNothing(t *testing.T) {
+	t.Parallel()
 	f := newAdoptFixture(t)
 	for _, args := range [][]string{nil, {"--yes", "--dry-run"}} {
 		rep := f.adoptJSON(t, args...)
@@ -153,6 +154,7 @@ func TestAdoptLocal_DryRunReportsAndChangesNothing(t *testing.T) {
 }
 
 func TestAdoptLocal_YesAppliesPerVerdict(t *testing.T) {
+	t.Parallel()
 	f := newAdoptFixture(t)
 	rep := f.adoptJSON(t, "--yes")
 	if rep.DryRun {
@@ -207,6 +209,7 @@ func TestAdoptLocal_YesAppliesPerVerdict(t *testing.T) {
 }
 
 func TestAdoptLocal_JSONShape(t *testing.T) {
+	t.Parallel()
 	f := newAdoptFixture(t)
 	out, code := f.run(t, "project", "repair", "--adopt-local", "--format", "json")
 	if code != 0 {
@@ -237,6 +240,7 @@ func TestAdoptLocal_JSONShape(t *testing.T) {
 }
 
 func TestAdoptLocal_WarningStopsOnceRowsAreAdopted(t *testing.T) {
+	t.Parallel()
 	f := newAdoptFixture(t)
 	link := "tlc://org/target/task_01target0000000000000000000"
 	out, _ := f.run(t, "task", "show", link)
@@ -295,6 +299,7 @@ func TestAdoptLocal_FailureRollsBackBothDatabases(t *testing.T) {
 }
 
 func TestAdoptLocal_ProjectIDsLimitTheRun(t *testing.T) {
+	t.Parallel()
 	f := newAdoptFixture(t)
 	rep := f.adoptJSON(t, "--yes", "org/adopt")
 	if len(rep.Rows) != 1 || rep.Rows[0].ProjectID != "org/adopt" {

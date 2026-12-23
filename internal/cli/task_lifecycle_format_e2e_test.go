@@ -176,6 +176,7 @@ func lifecycleFixture(t *testing.T) (bin, home string, env []string) {
 }
 
 func TestTaskLifecycleStructuredFormats(t *testing.T) {
+	t.Parallel()
 	for _, c := range lifecycleCases() {
 		for _, format := range []string{"json", "yaml"} {
 			t.Run(c.name+"/"+format, func(t *testing.T) {
@@ -211,6 +212,7 @@ func TestTaskLifecycleStructuredFormats(t *testing.T) {
 
 // Human output is what it was: the structured path must not leak into it.
 func TestTaskLifecycleHumanOutputUnchanged(t *testing.T) {
+	t.Parallel()
 	bin, home, env := lifecycleFixture(t)
 	for _, c := range []struct {
 		args []string
@@ -231,6 +233,7 @@ func TestTaskLifecycleHumanOutputUnchanged(t *testing.T) {
 // A dry run under a structured format is kit's plan, one effect per task,
 // and writes nothing.
 func TestTaskLifecycleDryRunPlan(t *testing.T) {
+	t.Parallel()
 	for _, format := range []string{"json", "yaml"} {
 		t.Run(format, func(t *testing.T) {
 			bin, home, env := lifecycleFixture(t)
@@ -255,6 +258,7 @@ func TestTaskLifecycleDryRunPlan(t *testing.T) {
 // Write semantics: a failing id keeps its error envelope and exit code, and
 // the ids that succeeded are still reported.
 func TestTaskLifecyclePartialFailureKeepsExit(t *testing.T) {
+	t.Parallel()
 	bin, home, env := lifecycleFixture(t)
 	runTLCOK(t, bin, home, env, "task", "claim", "T-0001")
 	runTLCOK(t, bin, home, env, "task", "complete", "T-0001")
@@ -278,6 +282,7 @@ func TestTaskLifecyclePartialFailureKeepsExit(t *testing.T) {
 }
 
 func TestTaskRemindStructured(t *testing.T) {
+	t.Parallel()
 	for _, format := range []string{"json", "yaml"} {
 		t.Run(format, func(t *testing.T) {
 			bin, home, env := statusVocabFixture(t, defaultStatusConfig)
@@ -302,6 +307,7 @@ func TestTaskRemindStructured(t *testing.T) {
 }
 
 func TestTaskSyncProjectionStructured(t *testing.T) {
+	t.Parallel()
 	for _, format := range []string{"json", "yaml"} {
 		t.Run(format, func(t *testing.T) {
 			bin, home, env := lifecycleFixture(t)
@@ -314,6 +320,7 @@ func TestTaskSyncProjectionStructured(t *testing.T) {
 }
 
 func TestTaskSyncProjectionEnabledStructured(t *testing.T) {
+	t.Parallel()
 	const cfg = "storage:\n  db_path: %s\n  filesystem:\n    enabled: true\n"
 	for _, format := range []string{"json", "yaml"} {
 		t.Run(format, func(t *testing.T) {
@@ -329,6 +336,7 @@ func TestTaskSyncProjectionEnabledStructured(t *testing.T) {
 }
 
 func TestTaskStaleEmptyStructured(t *testing.T) {
+	t.Parallel()
 	for _, format := range []string{"json", "yaml"} {
 		t.Run(format, func(t *testing.T) {
 			bin, home, env := lifecycleFixture(t)
@@ -343,6 +351,7 @@ func TestTaskStaleEmptyStructured(t *testing.T) {
 }
 
 func TestTaskReprioritiseStructured(t *testing.T) {
+	t.Parallel()
 	for _, format := range []string{"json", "yaml"} {
 		t.Run(format, func(t *testing.T) {
 			bin, home, env := lifecycleFixture(t)
@@ -481,6 +490,7 @@ func execFixture(t *testing.T) (bin, home string, env []string) {
 }
 
 func TestTaskExecuteStructured(t *testing.T) {
+	t.Parallel()
 	for _, format := range []string{"json", "yaml"} {
 		t.Run(format+"/run", func(t *testing.T) {
 			bin, home, env := execFixture(t)

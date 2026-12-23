@@ -125,6 +125,7 @@ func repairWorld(t *testing.T) (registryFixture, map[string]string) {
 }
 
 func TestProjectRepair_Verdicts(t *testing.T) {
+	t.Parallel()
 	f, paths := repairWorld(t)
 	doc := f.repair(t)
 
@@ -170,6 +171,7 @@ func TestProjectRepair_Verdicts(t *testing.T) {
 }
 
 func TestProjectRepair_ReportChangesNothing(t *testing.T) {
+	t.Parallel()
 	f, paths := repairWorld(t)
 	before := treeSnapshot(t, f.home)
 	rowBefore := f.row(t, "org/mismatch")
@@ -198,6 +200,7 @@ func TestProjectRepair_ReportChangesNothing(t *testing.T) {
 }
 
 func TestProjectRepair_YesRepointsOnlyMismatches(t *testing.T) {
+	t.Parallel()
 	f, paths := repairWorld(t)
 	rowsBefore := map[string]string{}
 	for name := range paths {
@@ -230,6 +233,7 @@ func TestProjectRepair_YesRepointsOnlyMismatches(t *testing.T) {
 }
 
 func TestProjectRepair_ScopedToNamedProjects(t *testing.T) {
+	t.Parallel()
 	f, _ := repairWorld(t)
 	doc := f.repair(t, "org/ok", "org/mismatch")
 	if len(doc.Rows) != 2 {
@@ -242,6 +246,7 @@ func TestProjectRepair_ScopedToNamedProjects(t *testing.T) {
 }
 
 func TestProjectRepair_TableOutputHidesOkRows(t *testing.T) {
+	t.Parallel()
 	f, paths := repairWorld(t)
 	out, code := f.run(t, "project", "repair")
 	if code != 0 {
@@ -262,6 +267,7 @@ func TestProjectRepair_TableOutputHidesOkRows(t *testing.T) {
 }
 
 func TestProjectRepair_YesWithDryRunSaysNothingApplied(t *testing.T) {
+	t.Parallel()
 	f, _ := repairWorld(t)
 	out, code := f.run(t, "project", "repair", "--yes", "--dry-run")
 	if code != 0 {

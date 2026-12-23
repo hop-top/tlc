@@ -110,6 +110,7 @@ func staleFiredCount(t *testing.T, dbPath string) int {
 // aggregate paths -- the store count and the slice fallback -- must leave
 // StaleFiredAt untouched and run no hook.
 func TestTaskListAggregate_FiresNoStaleHooks(t *testing.T) {
+	t.Parallel()
 	cases := map[string][]string{
 		// Counting path: no Go-side filter, so the SQL count serves it.
 		"CountersCountingPath": {"task", "list", "--counters", "--archived"},
@@ -146,6 +147,7 @@ func TestTaskListAggregate_FiresNoStaleHooks(t *testing.T) {
 // TestTaskList_StillFiresStaleHooks guards the other side: row output keeps
 // the documented auto-fire, once per crossing.
 func TestTaskList_StillFiresStaleHooks(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env, dbPath, witness := staleHookFixture(t)
 
 	out, code := runTLC(t, bin, cwd, env, "task", "list", "--archived", "--format", "tls")

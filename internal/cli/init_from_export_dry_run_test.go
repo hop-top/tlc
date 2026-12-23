@@ -51,6 +51,7 @@ func configStorageDBPath(t *testing.T, cfgPath string) string {
 }
 
 func TestInitDryRun_FromExportPreviewsTheFile(t *testing.T) {
+	t.Parallel()
 	f := newInitDryRunFixture(t)
 	file := writeDryRunExport(t)
 	before := treeSnapshot(t, f.home)
@@ -80,6 +81,7 @@ func TestInitDryRun_FromExportPreviewsTheFile(t *testing.T) {
 }
 
 func TestInitDryRun_FromExportFlagBeatsFile(t *testing.T) {
+	t.Parallel()
 	f := newInitDryRunFixture(t)
 	file := writeDryRunExport(t)
 	before := treeSnapshot(t, f.home)
@@ -96,6 +98,7 @@ func TestInitDryRun_FromExportFlagBeatsFile(t *testing.T) {
 }
 
 func TestInitDryRun_FromExportBadFileIsUsageError(t *testing.T) {
+	t.Parallel()
 	f := newInitDryRunFixture(t)
 	before := treeSnapshot(t, f.home)
 	out, code := f.run(t, "init", "--dry-run", "--from-export", filepath.Join(f.home, "missing.yaml"))

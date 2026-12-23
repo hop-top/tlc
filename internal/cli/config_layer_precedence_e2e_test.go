@@ -161,6 +161,7 @@ func assertVocabulary(t *testing.T, got, want string, notWant ...string) {
 // a project config must displace the compiled-in TODO/IN_PROGRESS/DONE/
 // SKIPPED set entirely, not merely add to it.
 func TestLayerProjectConfigBeatsBuiltinDefaults(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	work := filepath.Join(home, "work")
@@ -188,6 +189,7 @@ func TestLayerProjectConfigBeatsBuiltinDefaults(t *testing.T) {
 // longer re-reads the closest file over the assembled map — see
 // TestLayerAncestorConfigSurvivesExecutePath.
 func TestLayerClosestProjectConfigBeatsAncestor(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	root := filepath.Join(home, "work")
@@ -299,6 +301,7 @@ func assertStatus(t *testing.T, got, want, msg string) {
 // mentions. A real merge lets the ancestor's value through; a replace
 // falls back to the initial-role status instead.
 func TestLayerAncestorConfigSurvivesExecutePath(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	root := filepath.Join(home, "work")
@@ -324,6 +327,7 @@ func TestLayerAncestorConfigSurvivesExecutePath(t *testing.T) {
 // Both files declare task.default_status here, so the closest one has to
 // win on the execute path exactly as it does in help.
 func TestLayerClosestBeatsAncestorOnSharedKeyExecutePath(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	root := filepath.Join(home, "work")
@@ -347,6 +351,7 @@ func TestLayerClosestBeatsAncestorOnSharedKeyExecutePath(t *testing.T) {
 // always did, so the cases above cannot be hiding a regression that only
 // shows up without a cascade to merge.
 func TestLayerSingleConfigProjectUnaffected(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	work := filepath.Join(home, "work")
@@ -377,6 +382,7 @@ func TestLayerSingleConfigProjectUnaffected(t *testing.T) {
 // changes nothing any consumer reads. The test stands as a precedence
 // regression guard on the -c layers, not as a kill for that mutation.
 func TestLayerExplicitConfigFileBeatsAncestorCascade(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	root := filepath.Join(home, "work")
@@ -427,6 +433,7 @@ func TestLayerExplicitConfigFileBeatsAncestorCascade(t *testing.T) {
 // list and a map — and viper merges the two differently, so proving one
 // does not prove the other.
 func TestLayerClosestProjectConfigBeatsAncestorStateMachine(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	root := filepath.Join(home, "work")
@@ -485,6 +492,7 @@ task:
 // line has to override the project file they happen to be standing in,
 // or -c is decorative.
 func TestLayerExplicitConfigFileBeatsProjectConfig(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	work := filepath.Join(home, "work")
@@ -509,6 +517,7 @@ func TestLayerExplicitConfigFileBeatsProjectConfig(t *testing.T) {
 // *within* the -c file layer: later -c files merge on top of earlier
 // ones, so the last one named wins.
 func TestLayerExplicitConfigFilesMergeInArgumentOrder(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	work := filepath.Join(home, "work")
@@ -540,6 +549,7 @@ const kvStatusOverride = `task.statuses=[` +
 // -c key=value is applied with viper.Set after every file has merged, so
 // it must win over the project config AND over an explicit -c file.
 func TestLayerKeyValueOverrideBeatsEveryFile(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	work := filepath.Join(home, "work")
@@ -575,6 +585,7 @@ func TestLayerKeyValueOverrideBeatsEveryFile(t *testing.T) {
 // rather than being replaced wholesale, so a key=value override that wins
 // for a scalar does not automatically win here.
 func TestLayerKeyValueOverrideBeatsStateMachine(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	work := filepath.Join(home, "work")
@@ -615,6 +626,7 @@ func TestLayerKeyValueOverrideBeatsStateMachine(t *testing.T) {
 // writing to /etc as root. See TestLayerUserAndSystemAreAlternatives for
 // what is asserted about the pair instead.
 func TestLayerUserConfigBeatsBuiltinDefaults(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	work := filepath.Join(home, "work")
@@ -637,6 +649,7 @@ func TestLayerUserConfigBeatsBuiltinDefaults(t *testing.T) {
 // cascade merges on top of whatever ReadInConfig picked up, so the
 // project file must win.
 func TestLayerProjectConfigBeatsUserConfig(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	work := filepath.Join(home, "work")
@@ -678,6 +691,7 @@ func TestLayerProjectConfigBeatsUserConfig(t *testing.T) {
 // system file would start contributing such keys and this contract would
 // need revisiting.
 func TestLayerUserAndSystemAreAlternatives(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	work := filepath.Join(home, "work")
@@ -720,6 +734,7 @@ func TestLayerUserAndSystemAreAlternatives(t *testing.T) {
 // assertion is the equality the two halves should satisfy, plus the
 // TLC_CONFIG route, which must keep agreeing with both.
 func TestLayerExplicitConfigFileReachesHelpRestamp(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	work := filepath.Join(home, "work")
@@ -775,6 +790,7 @@ func TestLayerExplicitConfigFileReachesHelpRestamp(t *testing.T) {
 // rather than a MergeInConfig), so a pre-parse that reached files alone
 // would still pass the file-only assertions.
 func TestLayerExplicitConfigReachesHelpForEveryConfiguredEnum(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	work := filepath.Join(home, "work")

@@ -58,6 +58,7 @@ func colsFixture(t *testing.T) (bin, cwd string, env []string) {
 }
 
 func TestTaskListColsFlag_RestrictsColumns(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env := colsFixture(t)
 
 	for _, flag := range []string{"--cols", "--columns"} {
@@ -69,6 +70,7 @@ func TestTaskListColsFlag_RestrictsColumns(t *testing.T) {
 }
 
 func TestTaskListColsFlag_RepeatableAndReordered(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env := colsFixture(t)
 
 	out := runTLCOK(t, bin, cwd, env,
@@ -77,6 +79,7 @@ func TestTaskListColsFlag_RepeatableAndReordered(t *testing.T) {
 }
 
 func TestTrackListColsFlag_RestrictsColumns(t *testing.T) {
+	t.Parallel()
 	bin := buildTLCBinary(t)
 	home := t.TempDir()
 	cwd := t.TempDir()
@@ -93,6 +96,7 @@ func TestTrackListColsFlag_RestrictsColumns(t *testing.T) {
 // TestTaskListColumns_ConfigStillApplies pins the config-file ladder that
 // already worked before the flag did: the flag fix must not cost it.
 func TestTaskListColumns_ConfigStillApplies(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env := colsFixture(t)
 
 	cfg := filepath.Join(cwd, ".tlc", "config.yaml")
@@ -112,6 +116,7 @@ func TestTaskListColumns_ConfigStillApplies(t *testing.T) {
 // TestTaskListColsFlag_OverridesConfig pins precedence: an explicit flag
 // beats the configured column set.
 func TestTaskListColsFlag_OverridesConfig(t *testing.T) {
+	t.Parallel()
 	bin, cwd, env := colsFixture(t)
 
 	cfg := filepath.Join(cwd, ".tlc", "config.yaml")

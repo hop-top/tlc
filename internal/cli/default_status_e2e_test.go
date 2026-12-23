@@ -23,6 +23,7 @@ task:
 // other: it names the key, the bad value and the valid statuses, and
 // the command does not run.
 func TestUndeclaredDefaultStatusFailsWithClearError(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, undeclaredDefaultStatusConfig)
 
 	out, code := runTLC(t, bin, home, env, "task", "create", "probe")
@@ -46,6 +47,7 @@ func TestUndeclaredDefaultStatusFailsWithClearError(t *testing.T) {
 
 // The config commands stay usable so the user can fix the value.
 func TestUndeclaredDefaultStatusLeavesConfigCommandsUsable(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, undeclaredDefaultStatusConfig)
 	if out, code := runTLC(t, bin, home, env, "config", "set", "task.default_status", "todo"); code != 0 {
 		t.Fatalf("config set should work to repair the value (exit %d):\n%s", code, out)
@@ -53,6 +55,7 @@ func TestUndeclaredDefaultStatusLeavesConfigCommandsUsable(t *testing.T) {
 }
 
 func TestDeclaredDefaultStatusIsUsed(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, declaredDefaultStatusConfig)
 	runTLCOK(t, bin, home, env, "task", "create", "parked")
 	if shown := runTLCOK(t, bin, home, env, "task", "show", "T-0001"); !strings.Contains(shown, "Backlog") {
@@ -61,6 +64,7 @@ func TestDeclaredDefaultStatusIsUsed(t *testing.T) {
 }
 
 func TestOmittedDefaultStatusUsesInitialRole(t *testing.T) {
+	t.Parallel()
 	bin, home, env := statusVocabFixture(t, defaultStatusConfig)
 	runTLCOK(t, bin, home, env, "task", "create", "fresh")
 	if shown := runTLCOK(t, bin, home, env, "task", "show", "T-0001"); !strings.Contains(shown, "To Do") {

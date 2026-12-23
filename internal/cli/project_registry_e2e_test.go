@@ -62,6 +62,7 @@ func (f registryFixture) seedRow(t *testing.T, id, dbPath string) {
 }
 
 func TestProjectRegister(t *testing.T) {
+	t.Parallel()
 	f := newRegistryFixture(t)
 	db := filepath.Join(f.home, "proj", ".tlc", "db.sqlite")
 
@@ -93,6 +94,7 @@ func TestProjectRegister(t *testing.T) {
 }
 
 func TestProjectRegister_DryRunWritesNothing(t *testing.T) {
+	t.Parallel()
 	f := newRegistryFixture(t)
 	f.seedRow(t, "org/seed", "/x/db.sqlite")
 
@@ -109,6 +111,7 @@ func TestProjectRegister_DryRunWritesNothing(t *testing.T) {
 }
 
 func TestProjectUpdate(t *testing.T) {
+	t.Parallel()
 	f := newRegistryFixture(t)
 	f.seedRow(t, "org/alpha", "/old/db.sqlite")
 
@@ -132,6 +135,7 @@ func TestProjectUpdate(t *testing.T) {
 }
 
 func TestProjectUpdate_Errors(t *testing.T) {
+	t.Parallel()
 	f := newRegistryFixture(t)
 	f.seedRow(t, "org/alpha", "/old/db.sqlite")
 
@@ -147,6 +151,7 @@ func TestProjectUpdate_Errors(t *testing.T) {
 }
 
 func TestProjectUpdate_DryRunWritesNothing(t *testing.T) {
+	t.Parallel()
 	f := newRegistryFixture(t)
 	f.seedRow(t, "org/alpha", "/old/db.sqlite")
 
@@ -176,6 +181,7 @@ func TestProjectUpdate_DryRunWritesNothing(t *testing.T) {
 }
 
 func TestProjectRm(t *testing.T) {
+	t.Parallel()
 	f := newRegistryFixture(t)
 	f.seedRow(t, "org/alpha", "/a/db.sqlite")
 	f.seedRow(t, "org/beta", "/b/db.sqlite")
