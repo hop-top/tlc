@@ -2,11 +2,13 @@
 # Fail while a test package is merely SLOW, not once it has already
 # blown the timeout.
 #
-# internal/cli is one serialized package — every CLI test takes a single
-# global mutex, because they mutate cobra flag variables and viper state
-# and so cannot run in parallel — and a growing share of them shell out
-# to a real built binary. Runtime therefore only ever goes up, one test
-# at a time, and no single commit looks like the culprit.
+# internal/cli is a mostly serial package: the in-process tests mutate
+# cobra flag variables and viper state, so they cannot overlap. The tests
+# that drive a real built binary with their own HOME, XDG dirs and DB
+# share no in-process state and call t.Parallel(), so they run together
+# once the serial tests are done. Whatever stays serial is a sum, so
+# runtime still only goes up, one test at a time, and no single commit
+# looks like the culprit.
 #
 # When it crossed go's 10m per-package default the failure mode was
 # `panic: test timed out`, with a goroutine dump naming whichever test
@@ -67,14 +69,14 @@ while read -r pkg max; do
 
 check-suite-runtime: ${pkg} took ${secs}s, over its ${max}s budget.
 
-  This package is serialized behind one global mutex, so its runtime is
-  the sum of its tests and only grows. Left alone it reaches the
-  -timeout in ci.yml and fails as a hang whose goroutine dump names an
-  innocent test.
+  The in-process tests in this package run serially, so their runtime
+  is a sum and only grows. Left alone it reaches the -timeout in ci.yml
+  and fails as a hang whose goroutine dump names an innocent test.
 
-  Fix the growth, or raise the budget in scripts/check-suite-runtime.sh
-  deliberately and say why in the commit. Do not raise -timeout to
-  silence this.
+  A new test that only drives the built binary should start with
+  t.Parallel(). Otherwise fix the growth, or raise the budget in
+  scripts/check-suite-runtime.sh deliberately and say why in the commit.
+  Do not raise -timeout to silence this.
 EOF
     fi
 done <<EOF
