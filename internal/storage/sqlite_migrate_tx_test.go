@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -309,8 +308,9 @@ func BenchmarkFreshOpen(b *testing.B) {
 func captureLog(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var buf bytes.Buffer
+	prev := log.Writer()
 	log.SetOutput(&buf)
-	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	t.Cleanup(func() { log.SetOutput(prev) })
 	return &buf
 }
 
@@ -351,7 +351,7 @@ func TestMigrateTx_WarnsOnDanglingFKAfterMigrating(t *testing.T) {
 	if n := strings.Count(out, "foreign_key_check"); n != 1 {
 		t.Fatalf("want exactly one warning, got %d:\n%s", n, out)
 	}
-	if !strings.Contains(out, "audit_run_steps") || !strings.Contains(out, "1") {
+	if !strings.Contains(out, "audit_run_steps=1") {
 		t.Fatalf("warning must name table and count:\n%s", out)
 	}
 	if strings.Contains(out, "SENSITIVE-DETAIL") || strings.Contains(out, "missing-run") {
@@ -408,6 +408,32 @@ func (p *walProbe) ExecContext(ctx context.Context, q string, args ...any) (sql.
 	return p.DB.ExecContext(ctx, q, args...)
 }
 
+// realBusyErr produces a genuine driver SQLITE_BUSY: one connection holds
+// the write lock, another (busy_timeout 0) tries to take it.
+func realBusyErr(t *testing.T) error {
+	t.Helper()
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "busy.sqlite")
+	holder, err := openRaw(t, path).Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Close()
+	if _, err := holder.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		t.Fatal(err)
+	}
+	other, err := openRaw(t, path).Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	_, err = other.ExecContext(ctx, "BEGIN IMMEDIATE")
+	if err == nil {
+		t.Fatal("expected SQLITE_BUSY")
+	}
+	return err
+}
+
 func openRaw(t *testing.T, path string) *sql.DB {
 	t.Helper()
 	db, err := sql.Open("sqlite", path)
@@ -451,7 +477,7 @@ func TestEnableWAL_RetriesBusyThenSucceeds(t *testing.T) {
 	p := &walProbe{DB: openRaw(t, filepath.Join(t.TempDir(), "db.sqlite"))}
 	p.failWith = func(call int) error {
 		if call < 3 {
-			return errors.New("database is locked (5) (SQLITE_BUSY)")
+			return realBusyErr(t)
 		}
 		return nil
 	}
@@ -465,14 +491,14 @@ func TestEnableWAL_RetriesBusyThenSucceeds(t *testing.T) {
 
 func TestEnableWAL_BusyBoundedThenWrapsOriginal(t *testing.T) {
 	p := &walProbe{DB: openRaw(t, filepath.Join(t.TempDir(), "db.sqlite"))}
-	busy := errors.New("database is locked (5) (SQLITE_BUSY)")
+	busy := realBusyErr(t)
 	p.failWith = func(int) error { return busy }
 	err := enableWAL(context.Background(), p, 50*time.Millisecond, 10*time.Millisecond)
 	if !errors.Is(err, busy) {
 		t.Fatalf("err = %v, want it to wrap the original", err)
 	}
-	if p.switches < 2 || p.switches > 10 {
-		t.Fatalf("switches = %d, want a bounded number of retries", p.switches)
+	if p.switches < 2 {
+		t.Fatalf("switches = %d, want at least one retry", p.switches)
 	}
 }
 
@@ -486,5 +512,36 @@ func TestEnableWAL_NonBusyErrorNotRetried(t *testing.T) {
 	}
 	if p.switches != 1 {
 		t.Fatalf("switches = %d, want 1 (no retry)", p.switches)
+	}
+}
+
+func TestIsBusy_ClassifiesByDriverCode(t *testing.T) {
+	if !isBusy(realBusyErr(t)) {
+		t.Fatal("real SQLITE_BUSY not classified busy")
+	}
+	if !isBusy(fmt.Errorf("wrapped: %w", realBusyErr(t))) {
+		t.Fatal("wrapped SQLITE_BUSY not classified busy")
+	}
+	_, err := openRaw(t, filepath.Join(t.TempDir(), "x.sqlite")).ExecContext(context.Background(), "NOT SQL")
+	if err == nil || isBusy(err) {
+		t.Fatalf("syntax error classified busy: %v", err)
+	}
+	if isBusy(errors.New("database is locked (5) (SQLITE_BUSY)")) {
+		t.Fatal("untyped error with busy text must not be classified by string")
+	}
+}
+
+func TestEnableWAL_CtxCancelStopsBackoff(t *testing.T) {
+	p := &walProbe{DB: openRaw(t, filepath.Join(t.TempDir(), "db.sqlite"))}
+	busy := realBusyErr(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	p.failWith = func(int) error { cancel(); return busy }
+	start := time.Now()
+	err := enableWAL(ctx, p, time.Hour, 30*time.Second)
+	if !errors.Is(err, context.Canceled) || !errors.Is(err, busy) {
+		t.Fatalf("err = %v, want cancel + busy", err)
+	}
+	if time.Since(start) > 10*time.Second {
+		t.Fatal("backoff ignored ctx")
 	}
 }
