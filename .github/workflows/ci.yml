@@ -23,10 +23,10 @@ jobs:
       # the embed assertions skip themselves, so shim-naming drift ships green.
       - run: make build-shims
       # -timeout is explicit because go's 10m default is per PACKAGE, and
-      # internal/cli is a single serialized package: every CLI test holds
-      # one global mutex (tests mutate cobra flag vars and viper state, so
-      # they cannot run in parallel), and a growing share shell out to a
-      # real built binary. That package alone runs ~440-600s under -race on
+      # internal/cli is mostly serial: in-process tests mutate cobra flag
+      # vars and viper state, so they cannot overlap; tests that drive a
+      # real built binary with their own HOME and DB call t.Parallel().
+      # Before that split the package alone ran ~440-600s under -race on
       # CI hardware, so the default left no margin and the suite failed as
       # `panic: test timed out` — with a goroutine dump naming whichever
       # test happened to hold the lock, which reads like an unrelated hang
