@@ -1,0 +1,316 @@
+package storage
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+
+	_ "modernc.org/sqlite"
+)
+
+// seedSeqDB builds a file DB at schema version upTo using the
+// original one-autocommit-per-migration strategy, as older tlc builds did.
+func seedSeqDB(t *testing.T, path string, upTo int) {
+	t.Helper()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	ctx := context.Background()
+	for _, p := range []string{"PRAGMA foreign_keys = ON;", "PRAGMA journal_mode = WAL;"} {
+		if _, err := db.ExecContext(ctx, p); err != nil {
+			t.Fatalf("%s: %v", p, err)
+		}
+	}
+	for _, m := range migrations {
+		if m.version > upTo {
+			break
+		}
+		if _, err := db.ExecContext(ctx, m.query); err != nil {
+			t.Fatalf("legacy v%d: %v", m.version, err)
+		}
+		if _, err := db.ExecContext(ctx, "INSERT INTO schema_migrations (version) VALUES (?)", m.version); err != nil {
+			t.Fatalf("legacy record v%d: %v", m.version, err)
+		}
+	}
+}
+
+// schemaOf returns name -> normalized DDL for every schema object.
+func schemaOf(t *testing.T, db *sql.DB) map[string]string {
+	t.Helper()
+	rows, err := db.QueryContext(context.Background(),
+		"SELECT type||':'||name, COALESCE(sql,'') FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'")
+	if err != nil {
+		t.Fatalf("schema: %v", err)
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			t.Fatal(err)
+		}
+		out[k] = v
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestMigrateTx_FreshDBReachesLatest(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db.sqlite")
+	s, err := NewSQLiteStorage(path)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer s.Close()
+	v, err := s.SchemaVersion()
+	if err != nil || v != LatestMigrationVersion {
+		t.Fatalf("version = %d, %v; want %d", v, err, LatestMigrationVersion)
+	}
+	var n int
+	if err := s.db.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM schema_migrations").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != len(migrations) {
+		t.Fatalf("schema_migrations rows = %d, want %d", n, len(migrations))
+	}
+	var fk int
+	if err := s.db.QueryRowContext(context.Background(), "PRAGMA foreign_keys").Scan(&fk); err != nil || fk != 1 {
+		t.Fatalf("foreign_keys = %d, %v; want 1", fk, err)
+	}
+}
+
+func TestMigrateTx_UpgradeFromEveryVersionMatchesSequential(t *testing.T) {
+	ctx := context.Background()
+	for from := 1; from < LatestMigrationVersion; from++ {
+		t.Run(fmt.Sprintf("from_v%d", from), func(t *testing.T) {
+			dir := t.TempDir()
+			want := filepath.Join(dir, "want.sqlite")
+			got := filepath.Join(dir, "got.sqlite")
+			seedSeqDB(t, want, from) // oracle: sequential autocommit upgrade
+			seedSeqDB(t, got, from)
+			seedRest(t, want, from)
+
+			s, err := NewSQLiteStorage(got)
+			if err != nil {
+				t.Fatalf("upgrade from v%d: %v", from, err)
+			}
+			defer s.Close()
+			if v, _ := s.SchemaVersion(); v != LatestMigrationVersion {
+				t.Fatalf("version = %d, want %d", v, LatestMigrationVersion)
+			}
+			odb, err := sql.Open("sqlite", want)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer odb.Close()
+			if a, b := schemaOf(t, s.db), schemaOf(t, odb); !reflect.DeepEqual(a, b) {
+				t.Fatalf("schema differs from sequential upgrade\ngot:  %v\nwant: %v", a, b)
+			}
+			var fk int
+			if err := s.db.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&fk); err != nil || fk != 1 {
+				t.Fatalf("foreign_keys = %d, %v; want 1", fk, err)
+			}
+		})
+	}
+}
+
+// seedRest applies the remaining migrations one autocommit at a time.
+func seedRest(t *testing.T, path string, from int) {
+	t.Helper()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	ctx := context.Background()
+	if _, err := db.ExecContext(ctx, "PRAGMA foreign_keys = ON;"); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range migrations {
+		if m.version <= from {
+			continue
+		}
+		if _, err := db.ExecContext(ctx, m.query); err != nil {
+			t.Fatalf("sequential v%d: %v", m.version, err)
+		}
+		if _, err := db.ExecContext(ctx, "INSERT INTO schema_migrations (version) VALUES (?)", m.version); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestMigrateTx_FailureRollsBackToPreviousVersion(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db.sqlite")
+	const from = 10
+	seedSeqDB(t, path, from)
+
+	orig := migrations
+	t.Cleanup(func() { migrations = orig })
+	migrations = append(append([]migration{}, orig...), migration{
+		version: LatestMigrationVersion + 1,
+		query:   `CREATE TABLE partial_table (id INTEGER); THIS IS NOT SQL;`,
+	})
+
+	if s, err := NewSQLiteStorage(path); err == nil {
+		s.Close()
+		t.Fatal("expected migration failure")
+	}
+
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var v int
+	if err := db.QueryRowContext(context.Background(), "SELECT MAX(version) FROM schema_migrations").Scan(&v); err != nil {
+		t.Fatal(err)
+	}
+	if v != from {
+		t.Fatalf("version after failure = %d, want %d", v, from)
+	}
+	for _, tbl := range []string{"partial_table", "audit_runs", "recipe_runs"} {
+		var n int
+		if err := db.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM sqlite_master WHERE name = ?", tbl).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != 0 {
+			t.Fatalf("table %s survived failed migration", tbl)
+		}
+	}
+	// DB must still be migratable once the fault is gone.
+	migrations = orig
+	s, err := NewSQLiteStorage(path)
+	if err != nil {
+		t.Fatalf("retry after fix: %v", err)
+	}
+	defer s.Close()
+	if sv, _ := s.SchemaVersion(); sv != LatestMigrationVersion {
+		t.Fatalf("retry version = %d", sv)
+	}
+}
+
+func TestMigrateTx_BackupStillTaken(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "db.sqlite")
+	seedSeqDB(t, path, 12)
+	s, err := NewSQLiteStorage(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	baks, _ := filepath.Glob(filepath.Join(dir, backupSubdir, "*.bak"))
+	if len(baks) == 0 {
+		t.Fatalf("no backup under %s", filepath.Join(dir, backupSubdir))
+	}
+}
+
+func TestMigrateTx_ConcurrentFreshOpen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db.sqlite")
+	// Switch the file to WAL first: the pre-existing "PRAGMA journal_mode"
+	// at open runs before busy_timeout is set, so racing it is a separate
+	// concern from migration. Schema stays empty.
+	pre, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pre.ExecContext(context.Background(), "PRAGMA journal_mode = WAL"); err != nil {
+		t.Fatal(err)
+	}
+	pre.Close()
+
+	const n = 4
+	var wg sync.WaitGroup
+	errs := make([]error, n)
+	stores := make([]*SQLiteStorage, n)
+	start := make(chan struct{})
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			// The PRAGMAs at open run before busy_timeout is set, so a
+			// racing opener can get SQLITE_BUSY there. That predates
+			// migration; retry only that error, never a migration one.
+			for try := 0; try < 20; try++ {
+				stores[i], errs[i] = NewSQLiteStorage(path)
+				if errs[i] == nil || !strings.Contains(errs[i].Error(), "enable WAL mode") {
+					return
+				}
+			}
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+	for i := range errs {
+		if errs[i] != nil {
+			t.Errorf("open %d: %v", i, errs[i])
+			continue
+		}
+		defer stores[i].Close()
+		if v, _ := stores[i].SchemaVersion(); v != LatestMigrationVersion {
+			t.Errorf("open %d version = %d", i, v)
+		}
+	}
+}
+
+// A table rebuild (v8 drops a table task_logs references with ON DELETE
+// CASCADE) must not cascade: enforcement is off for the whole batch.
+func TestMigrateTx_RebuildDoesNotCascadeDeleteChildRows(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db.sqlite")
+	seedSeqDB(t, path, 7)
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO tasks (project_id, id, title, status, created_at, updated_at) VALUES ('p', 'T-1', 'x', 'pending', 't', 't')`,
+		`INSERT INTO task_logs (project_id, task_id, timestamp, by, action, note) VALUES ('p', 'T-1', 't', 'b', 'a', 'n')`,
+	} {
+		if _, err := db.ExecContext(context.Background(), q); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	db.Close()
+
+	orig := migrations
+	t.Cleanup(func() { migrations = orig })
+	migrations = orig[:8] // through v8 only; later ones drop these tables
+
+	s, err := NewSQLiteStorage(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var n int
+	if err := s.db.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM task_logs").Scan(&n); err != nil || n != 1 {
+		t.Fatalf("task_logs rows = %d, %v; want 1 (cascade must not fire)", n, err)
+	}
+	var fk int
+	if err := s.db.QueryRowContext(context.Background(), "PRAGMA foreign_keys").Scan(&fk); err != nil || fk != 1 {
+		t.Fatalf("foreign_keys = %d, %v; want 1", fk, err)
+	}
+}
+
+// BenchmarkFreshOpen measures a full open of a brand-new on-disk DB,
+// migrations included.
+func BenchmarkFreshOpen(b *testing.B) {
+	dir := b.TempDir()
+	for i := 0; i < b.N; i++ {
+		s, err := NewSQLiteStorage(filepath.Join(dir, fmt.Sprintf("db%d.sqlite", i)))
+		if err != nil {
+			b.Fatal(err)
+		}
+		s.Close()
+	}
+}

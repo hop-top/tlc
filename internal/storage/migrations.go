@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log"
 	"path/filepath"
@@ -705,16 +706,90 @@ func (s *SQLiteStorage) migrate() error {
 		}
 	}
 
+	return s.applyMigrations(context.Background())
+}
+
+// applyMigrations runs every pending migration in ONE transaction:
+// all-or-nothing, one commit (one fsync) instead of one per statement.
+// A failure rolls back to the previous schema version.
+//
+// Kept outside the transaction, on one dedicated connection:
+//
+//   - PRAGMA foreign_keys. SQLite ignores it inside a transaction, so the
+//     in-migration "PRAGMA foreign_keys = OFF/ON" lines (v7, v8, v13, v15,
+//     table rebuilds that DROP a referenced table) are no-ops here.
+//     Enforcement is switched OFF before BEGIN, for the whole batch, and
+//     restored to its prior value after COMMIT/ROLLBACK. This is SQLite's
+//     documented procedure for schema rebuilds.
+//   - BEGIN IMMEDIATE takes the write lock up front. Two processes opening
+//     a fresh DB serialize on it (busy_timeout applies); the loser re-reads
+//     the version inside the lock and finds nothing pending.
+//
+// No migration uses VACUUM or journal_mode; WAL stays set at open.
+func (s *SQLiteStorage) applyMigrations(ctx context.Context) (err error) {
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("migration connection: %w", err)
+	}
+	defer conn.Close()
+
+	var fkWas int
+	if err := conn.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&fkWas); err != nil {
+		return fmt.Errorf("read foreign_keys: %w", err)
+	}
+	if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
+		return fmt.Errorf("disable foreign_keys: %w", err)
+	}
+	defer func() {
+		restore := "PRAGMA foreign_keys = OFF"
+		if fkWas == 1 {
+			restore = "PRAGMA foreign_keys = ON"
+		}
+		if _, rerr := conn.ExecContext(ctx, restore); rerr != nil && err == nil {
+			err = fmt.Errorf("restore foreign_keys: %w", rerr)
+		}
+	}()
+
+	return runPendingInTx(ctx, conn)
+}
+
+// runPendingInTx applies pending migrations inside BEGIN IMMEDIATE ..
+// COMMIT on conn, rolling back on any error.
+func runPendingInTx(ctx context.Context, conn *sql.Conn) error {
+	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return fmt.Errorf("begin migration transaction: %w", err)
+	}
+	if err := execPending(ctx, conn); err != nil {
+		if _, rerr := conn.ExecContext(ctx, "ROLLBACK"); rerr != nil {
+			log.Printf("migration rollback failed: %v", rerr)
+		}
+		return err
+	}
+	if _, err := conn.ExecContext(ctx, "COMMIT"); err != nil {
+		if _, rerr := conn.ExecContext(ctx, "ROLLBACK"); rerr != nil {
+			log.Printf("migration rollback failed: %v", rerr)
+		}
+		return fmt.Errorf("commit migrations: %w", err)
+	}
+	return nil
+}
+
+func execPending(ctx context.Context, conn *sql.Conn) error {
+	// Re-read under the write lock: a concurrent opener may have migrated.
+	var current sql.NullInt64
+	if qerr := conn.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_migrations").Scan(&current); qerr != nil {
+		current.Int64 = 0 // table not created yet
+	}
 	for _, m := range migrations {
-		if m.version > currentVersion {
-			if _, err := s.db.ExecContext(context.Background(), m.query); err != nil {
-				return fmt.Errorf("migration to version %d failed: %w", m.version, err)
-			}
-			if _, err := s.db.ExecContext(context.Background(), "INSERT INTO schema_migrations (version) VALUES (?)", m.version); err != nil {
-				return fmt.Errorf("failed to record migration version %d: %w", m.version, err)
-			}
+		if m.version <= int(current.Int64) {
+			continue
+		}
+		if _, err := conn.ExecContext(ctx, m.query); err != nil {
+			return fmt.Errorf("migration to version %d failed: %w", m.version, err)
+		}
+		if _, err := conn.ExecContext(ctx, "INSERT INTO schema_migrations (version) VALUES (?)", m.version); err != nil {
+			return fmt.Errorf("failed to record migration version %d: %w", m.version, err)
 		}
 	}
-
 	return nil
 }
