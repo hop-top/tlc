@@ -285,7 +285,12 @@ func TestMigrateTx_RebuildDoesNotCascadeDeleteChildRows(t *testing.T) {
 
 	orig := migrations
 	t.Cleanup(func() { migrations = orig })
-	migrations = orig[:8] // through v8 only; later ones drop these tables
+	migrations = nil // through v8 only; later ones drop these tables
+	for _, m := range orig {
+		if m.version <= 8 {
+			migrations = append(migrations, m)
+		}
+	}
 
 	s, err := NewSQLiteStorage(path)
 	if err != nil {
